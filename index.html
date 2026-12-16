@@ -26,53 +26,57 @@
 
     * { box-sizing: border-box; }
 
-    body {
+    html, body {
       margin: 0;
+      padding: 0;
+      max-width: 100%;
+      overflow-x: hidden;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.45;
+      line-height: 1.4;
       -webkit-tap-highlight-color: transparent;
     }
 
     .app-shell {
+      width: 100%;
       max-width: 900px;
       margin: 0 auto;
-      padding: 14px 14px 96px;
+      padding: 10px 10px 92px;
     }
 
     .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 12px 16px;
-      margin-bottom: 14px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
       position: sticky;
-      top: 10px;
+      top: 8px;
       z-index: 20;
     }
 
-    .brand { font-weight: 800; font-size: 15px; letter-spacing: 0.2px; }
-    .sub { font-size: 12px; color: var(--muted); }
+    .brand { font-weight: 800; font-size: 14px; }
+    .sub { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
 
     .btn {
       appearance: none;
       border: 1px solid var(--border);
       background: var(--surface-2);
       color: var(--text);
-      padding: 7px 12px;
+      padding: 6px 10px;
       border-radius: 8px;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: 5px;
       transition: background 0.15s, border-color 0.15s;
     }
 
@@ -83,9 +87,9 @@
     .btn-ghost { background: transparent; }
 
     .btn-comment-toggle {
-      padding: 6px 10px;
-      font-size: 12px;
-      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 11.5px;
+      border-radius: 7px;
     }
 
     .btn-comment-toggle.has-note {
@@ -94,7 +98,7 @@
       color: #93c5fd;
     }
 
-    .btn-mic { padding: 6px 10px; font-size: 12px; border-radius: 8px; white-space: nowrap; }
+    .btn-mic { padding: 5px 9px; font-size: 11.5px; border-radius: 7px; white-space: nowrap; }
     .btn-mic.listening {
       background: var(--red-soft);
       border-color: var(--red);
@@ -106,56 +110,57 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 18px;
-      margin-bottom: 14px;
+      padding: 13px;
+      margin-bottom: 12px;
     }
 
     .quote-eyebrow {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.8px;
+      letter-spacing: 0.7px;
       color: #60a5fa;
-      margin-bottom: 4px;
+      margin-bottom: 3px;
     }
 
     .quote-title {
-      font-size: 19px;
+      font-size: 16px;
       font-weight: 800;
       margin: 0;
-      line-height: 1.3;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
     }
 
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 10px;
-      margin-top: 14px;
+      gap: 8px;
+      margin-top: 12px;
     }
 
     @media (min-width: 640px) {
-      .kpi-grid { grid-template-columns: repeat(4, 1fr); }
+      .kpi-grid { grid-template-columns: repeat(4, 1fr); gap: 10px; }
     }
 
     .kpi-box {
       background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 11px 13px;
+      border-radius: 9px;
+      padding: 9px 10px;
     }
 
     .kpi-label {
-      font-size: 10.5px;
+      font-size: 10px;
       text-transform: uppercase;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.4px;
       color: var(--muted);
       font-weight: 700;
     }
 
     .kpi-val {
-      font-size: 18px;
+      font-size: 15.5px;
       font-weight: 800;
-      margin-top: 4px;
+      margin-top: 3px;
       font-variant-numeric: tabular-nums;
     }
 
@@ -163,23 +168,22 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
       background: var(--surface-2);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 14px;
-      margin-top: 14px;
+      border-radius: 9px;
+      padding: 9px 11px;
+      margin-top: 12px;
     }
 
     .margin-input {
-      width: 82px;
+      width: 68px;
       background: #0d0f13;
       color: #93c5fd;
       border: 1px solid var(--accent);
-      border-radius: 8px;
-      padding: 6px 8px;
-      font-size: 14px;
+      border-radius: 7px;
+      padding: 5px 6px;
+      font-size: 13.5px;
       font-weight: 700;
       text-align: right;
     }
@@ -189,7 +193,7 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      margin-bottom: 14px;
+      margin-bottom: 12px;
       overflow: hidden;
     }
 
@@ -197,8 +201,8 @@
       display: flex;
       align-items: flex-start;
       justify-content: space-between;
-      gap: 12px;
-      padding: 14px 16px;
+      gap: 8px;
+      padding: 11px 12px;
       background: var(--surface-2);
       border-bottom: 1px solid var(--border);
       cursor: pointer;
@@ -210,62 +214,63 @@
       background: var(--accent-soft);
       color: #93c5fd;
       border: 1px solid rgba(59, 130, 246, 0.35);
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 800;
-      padding: 2px 8px;
+      padding: 1px 7px;
       border-radius: 6px;
-      margin-right: 6px;
+      margin-right: 5px;
     }
 
     .product-desc {
-      font-size: 13.5px;
+      font-size: 12.5px;
       font-weight: 600;
       color: var(--text);
-      margin-top: 5px;
+      margin-top: 4px;
+      overflow-wrap: anywhere;
     }
 
     .product-meta {
-      font-size: 12px;
+      font-size: 11px;
       color: var(--muted);
-      margin-top: 4px;
+      margin-top: 3px;
+      overflow-wrap: anywhere;
     }
 
     .card-actions {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
       flex-shrink: 0;
     }
 
-    /* Quote Table */
-    .table-wrap {
-      width: 100%;
-      overflow-x: auto;
-    }
-
+    /* Compact No-Scroll Quote Table */
     table.quote-table {
       width: 100%;
+      table-layout: fixed;
       border-collapse: collapse;
-      font-size: 13px;
+      font-size: 11.5px;
     }
 
     table.quote-table th {
       text-align: left;
-      font-size: 11px;
+      font-size: 10px;
       text-transform: uppercase;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.4px;
       color: var(--muted);
       font-weight: 700;
-      padding: 10px 14px;
+      padding: 7px 8px;
       border-bottom: 1px solid var(--border);
       background: rgba(255, 255, 255, 0.015);
-      white-space: nowrap;
     }
 
+    table.quote-table th.col-unit { width: 66px; text-align: right; }
+    table.quote-table th.col-amt  { width: 92px; text-align: right; }
+
     table.quote-table td {
-      padding: 10px 14px;
+      padding: 7px 8px;
       border-bottom: 1px solid rgba(44, 50, 64, 0.65);
       vertical-align: top;
+      overflow-wrap: anywhere;
     }
 
     table.quote-table tr:last-child td {
@@ -275,35 +280,43 @@
     .num {
       text-align: right;
       font-variant-numeric: tabular-nums;
-      white-space: nowrap;
     }
 
     .item-title {
       font-weight: 600;
       color: var(--text);
+      font-size: 12px;
+      overflow-wrap: anywhere;
     }
 
     .item-sub {
-      font-size: 11.5px;
+      font-size: 10.5px;
       color: var(--muted);
-      margin-top: 2px;
+      margin-top: 1px;
+      overflow-wrap: anywhere;
+    }
+
+    .line-cost-sub {
+      font-size: 10.5px;
+      color: var(--muted);
+      margin-top: 1px;
     }
 
     .subtotal-bar {
       display: flex;
-      justify-content: flex-end;
+      justify-content: space-between;
       flex-wrap: wrap;
-      gap: 18px;
-      padding: 10px 16px;
+      gap: 8px;
+      padding: 8px 10px;
       background: rgba(255, 255, 255, 0.02);
       border-top: 1px solid var(--border);
-      font-size: 12.5px;
+      font-size: 11.5px;
       font-variant-numeric: tabular-nums;
     }
 
     /* On-Demand Comment Drawer */
     .comment-drawer {
-      padding: 12px 16px 14px;
+      padding: 10px 12px 12px;
       background: #13161d;
       border-top: 1px solid var(--border);
     }
@@ -316,19 +329,19 @@
       margin-bottom: 6px;
     }
 
-    .stt-status { font-size: 11.5px; color: var(--muted); }
+    .stt-status { font-size: 11px; color: var(--muted); }
 
     textarea {
       width: 100%;
-      min-height: 68px;
+      min-height: 64px;
       resize: vertical;
       background: #0b0d11;
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 9px 11px;
+      padding: 8px 10px;
       font-family: inherit;
-      font-size: 13px;
+      font-size: 12.5px;
     }
 
     textarea:focus {
@@ -344,12 +357,12 @@
 
     .tab {
       flex: 1;
-      padding: 10px;
+      padding: 9px;
       text-align: center;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 9px;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 600;
       color: var(--muted);
       cursor: pointer;
@@ -362,9 +375,9 @@
     }
 
     .badge {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
-      padding: 3px 8px;
+      padding: 2px 7px;
       border-radius: 999px;
       white-space: nowrap;
     }
@@ -375,11 +388,12 @@
 
     .empty-state {
       text-align: center;
-      padding: 28px 16px;
+      padding: 24px 14px;
       color: var(--muted);
       background: var(--surface);
       border: 1px dashed var(--border);
       border-radius: var(--radius);
+      font-size: 13px;
     }
 
     .footer-bar {
@@ -389,7 +403,7 @@
       bottom: 0;
       background: rgba(15, 17, 21, 0.96);
       border-top: 1px solid var(--border);
-      padding: 10px 14px;
+      padding: 9px 10px;
       z-index: 30;
     }
 
@@ -397,24 +411,24 @@
       max-width: 900px;
       margin: 0 auto;
       display: flex;
-      gap: 10px;
+      gap: 8px;
     }
 
-    .footer-inner .btn { flex: 1; padding: 11px; font-size: 13.5px; }
+    .footer-inner .btn { flex: 1; padding: 10px; font-size: 13px; }
 
     .toast {
       position: fixed;
-      top: 72px;
-      left: 14px;
-      right: 14px;
+      top: 66px;
+      left: 10px;
+      right: 10px;
       max-width: 870px;
       margin: 0 auto;
       background: #14532d;
       border: 1px solid #22c55e;
       color: #dcfce7;
-      padding: 10px 14px;
-      border-radius: 10px;
-      font-size: 13px;
+      padding: 9px 12px;
+      border-radius: 9px;
+      font-size: 12.5px;
       font-weight: 600;
       z-index: 50;
       display: none;
@@ -426,11 +440,11 @@
 
   <div class="app-shell">
     <div class="topbar">
-      <div>
+      <div style="min-width:0;">
         <div class="brand">Costing Quote Review</div>
         <div id="modeSubtitle" class="sub">Connecting...</div>
       </div>
-      <div style="display:flex; gap:8px;">
+      <div style="display:flex; gap:6px; flex-shrink:0;">
         <button class="btn btn-ghost" onclick="location.hash='#/queue'">Queue</button>
         <button class="btn" onclick="render()">↻ Sync</button>
       </div>
@@ -441,8 +455,8 @@
 
   <div id="reviewFooter" class="footer-bar" style="display:none;">
     <div class="footer-inner">
-      <button class="btn btn-warn" onclick="submitReview('changes_requested')">💬 Send Comments</button>
-      <button class="btn btn-approve" onclick="submitReview('approved')">✓ Approve Quote</button>
+      <button class="btn btn-warn" onclick="submitReview('changes_requested')">💬 Comments</button>
+      <button class="btn btn-approve" onclick="submitReview('approved')">✓ Approve</button>
     </div>
   </div>
 
@@ -554,7 +568,6 @@
           };
         });
 
-        // Consolidate any legacy per-basis comments if present
         const legacyNotes = [
           p.comment,
           ...(Array.isArray(p.bases) ? p.bases.map(b => b.comment) : []),
@@ -746,8 +759,8 @@
 
     function statusBadge(status) {
       if (status === "approved") return `<span class="badge badge-approved">APPROVED</span>`;
-      if (status === "changes_requested") return `<span class="badge badge-changes">CHANGES REQUESTED</span>`;
-      return `<span class="badge badge-pending">LEFT TO REVIEW</span>`;
+      if (status === "changes_requested") return `<span class="badge badge-changes">CHANGES</span>`;
+      return `<span class="badge badge-pending">TO REVIEW</span>`;
     }
 
     function switchQueueTab(tab) {
@@ -781,7 +794,7 @@
             </div>
           </div>
 
-          <div class="tabs" style="margin-top:12px;">
+          <div class="tabs" style="margin-top:10px;">
             <div class="tab ${currentTab === "pending" ? "active" : ""}" onclick="switchQueueTab('pending')">
               Left to Review (${pending.length})
             </div>
@@ -794,10 +807,10 @@
             <div class="empty-state">No quotes in <strong>${currentTab === "pending" ? "Left to Review" : "Done"}</strong>.</div>
           ` : visible.map(item => `
             <div class="quote-header-card" style="cursor:pointer; margin-bottom:10px;" onclick="location.hash='#/review/${encodeURIComponent(item.reviewId)}'">
-              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
-                <div>
-                  <div style="font-weight:700; font-size:15px;">${escapeHtml(item.projectName)}</div>
-                  <div class="sub" style="margin-top:3px;">Margin: ${escapeHtml(item.marginPercent ?? 18)}% · Updated: ${escapeHtml(item.updatedAt || item.sentAt || "—")}</div>
+              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                <div style="min-width:0;">
+                  <div style="font-weight:700; font-size:14px; overflow-wrap:anywhere;">${escapeHtml(item.projectName)}</div>
+                  <div class="sub" style="margin-top:3px;">Margin: ${escapeHtml(item.marginPercent ?? 18)}%</div>
                 </div>
                 ${statusBadge(item.status)}
               </div>
@@ -853,29 +866,30 @@
         const ps = summaryMap.get(p.id) || { parentCost: 0, parentSales: 0, pCost: 0, pProfit: 0, pSales: 0, addOnLines: [] };
         const addOnSalesMap = new Map(ps.addOnLines.map(x => [x.id, x.sales]));
 
-        const moqNote = p.moqBoxMultiple > 0
+        const qtyDetail = p.moqBoxMultiple > 0
           ? `Order ${p.orderQty} ${p.unit} (Takeoff ${p.takeoffQty}, Box ${p.moqBoxMultiple})`
-          : `${p.orderQty} ${p.unit}`;
+          : `${p.orderQty} ${p.unit} (Takeoff ${p.takeoffQty})`;
 
         const childRowsHtml = (p.addOns || []).map(a => {
           const lineSalesVal = addOnSalesMap.get(a.id) ?? a.cost;
-          const qtyCol = a.isTariff
-            ? `${a.ruleValue}% of Material`
-            : `${a.qty} ${a.unit}`;
-          const rateCol = a.isTariff
+          const qtyLine = a.isTariff
+            ? `${a.ruleValue}% tariff · ${a.qtyRule}`
+            : `${a.qty} ${a.unit} · ${a.qtyRule}`;
+          const rateLine = a.isTariff
             ? "Pass-through"
-            : `${fmtMoney(a.unitCostRate)} / ${a.unit}`;
+            : `${fmtMoney(a.unitCostRate)}/${a.unit}`;
 
           return `
             <tr>
               <td>
                 <div class="item-title">${escapeHtml(a.description)}</div>
-                <div class="item-sub">${escapeHtml(a.qtyRule)}</div>
+                <div class="item-sub">${escapeHtml(qtyLine)}</div>
               </td>
-              <td>${escapeHtml(qtyCol)}</td>
-              <td class="num">${escapeHtml(rateCol)}</td>
-              <td class="num">${fmtMoney(a.cost)}</td>
-              <td class="num" id="line-sales-${escapeHtml(a.id)}"><strong>${fmtMoney(lineSalesVal)}</strong></td>
+              <td class="num">${escapeHtml(rateLine)}</td>
+              <td class="num">
+                <div id="line-sales-${escapeHtml(a.id)}"><strong>${fmtMoney(lineSalesVal)}</strong></div>
+                <div class="line-cost-sub">Cost ${fmtMoney(a.cost)}</div>
+              </td>
             </tr>
           `;
         }).join("");
@@ -886,68 +900,65 @@
               <div style="min-width:0;">
                 <div>
                   <span class="tag-pill">${escapeHtml(p.tag)}</span>
-                  <span class="sub">Quote Total: <strong id="head-sales-${escapeHtml(p.id)}" style="color:#93c5fd;">${fmtMoney(ps.pSales)}</strong></span>
+                  <span class="sub">Quote: <strong id="head-sales-${escapeHtml(p.id)}" style="color:#93c5fd;">${fmtMoney(ps.pSales)}</strong></span>
                 </div>
                 <div class="product-desc">${escapeHtml(p.description)}</div>
                 <div class="product-meta">
-                  Takeoff: ${p.takeoffQty} ${escapeHtml(p.unit)} · Waste: ${Math.round(p.wasteRatio * 10000) / 100}% · Net: ${p.netArea} ${escapeHtml(p.unit)}
+                  Waste ${Math.round(p.wasteRatio * 10000) / 100}% · Net ${p.netArea} ${escapeHtml(p.unit)}
                 </div>
               </div>
 
               <div class="card-actions">
                 <button type="button"
                         class="btn btn-comment-toggle ${hasComment || isCommentOpen ? "has-note" : ""}"
-                        title="Add or edit comment for ${escapeHtml(p.tag)}"
+                        title="Comment for ${escapeHtml(p.tag)}"
                         onclick="toggleCommentDrawer(event, '${escapeHtml(p.id)}')">
-                  💬 ${hasComment ? "Note" : ""}
+                  💬${hasComment ? " •" : ""}
                 </button>
-                <button type="button" class="btn btn-ghost" style="padding:6px 8px;">
+                <button type="button" class="btn btn-ghost" style="padding:5px 7px;">
                   ${isOpen ? "▾" : "▸"}
                 </button>
               </div>
             </div>
 
             ${isOpen ? `
-              <div class="table-wrap">
-                <table class="quote-table">
-                  <thead>
-                    <tr>
-                      <th>Scope / Line Item</th>
-                      <th>Quantity</th>
-                      <th class="num">Unit Cost</th>
-                      <th class="num">Cost</th>
-                      <th class="num">Quote Price</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>
-                        <div class="item-title">Material Supply — ${escapeHtml(p.tag)}</div>
-                        <div class="item-sub">${p.moqBoxMultiple > 0 ? `MOQ Box Multiple: ${p.moqBoxMultiple} ${escapeHtml(p.unit)}` : "Standard Order"}</div>
-                      </td>
-                      <td>${escapeHtml(moqNote)}</td>
-                      <td class="num">${fmtMoney(p.supplyUnitCostRate)} / ${escapeHtml(p.unit)}</td>
-                      <td class="num">${fmtMoney(ps.parentCost)}</td>
-                      <td class="num" id="line-sales-parent-${escapeHtml(p.id)}"><strong>${fmtMoney(ps.parentSales)}</strong></td>
-                    </tr>
-                    ${childRowsHtml}
-                  </tbody>
-                </table>
-              </div>
+              <table class="quote-table">
+                <thead>
+                  <tr>
+                    <th>Line Item</th>
+                    <th class="col-unit">Rate</th>
+                    <th class="col-amt">Quote / Cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>
+                      <div class="item-title">Supply — ${escapeHtml(p.tag)}</div>
+                      <div class="item-sub">${escapeHtml(qtyDetail)}</div>
+                    </td>
+                    <td class="num">${fmtMoney(p.supplyUnitCostRate)}/${escapeHtml(p.unit)}</td>
+                    <td class="num">
+                      <div id="line-sales-parent-${escapeHtml(p.id)}"><strong>${fmtMoney(ps.parentSales)}</strong></div>
+                      <div class="line-cost-sub">Cost ${fmtMoney(ps.parentCost)}</div>
+                    </td>
+                  </tr>
+                  ${childRowsHtml}
+                </tbody>
+              </table>
 
               <div class="subtotal-bar">
-                <span>Section Cost: <strong id="sub-cost-${escapeHtml(p.id)}">${fmtMoney(ps.pCost)}</strong></span>
-                <span>Section Quote: <strong id="sub-sales-${escapeHtml(p.id)}" style="color:#93c5fd;">${fmtMoney(ps.pSales)}</strong></span>
+                <span>Cost: <strong id="sub-cost-${escapeHtml(p.id)}">${fmtMoney(ps.pCost)}</strong></span>
+                <span>Quote: <strong id="sub-sales-${escapeHtml(p.id)}" style="color:#93c5fd;">${fmtMoney(ps.pSales)}</strong></span>
               </div>
             ` : ""}
 
             ${isCommentOpen ? `
               <div class="comment-drawer">
                 <div class="comment-toolbar">
-                  <span id="stt-${escapeHtml(p.id)}" class="stt-status">Comment for <strong>${escapeHtml(p.tag)}</strong> (tap Voice to dictate)</span>
+                  <span id="stt-${escapeHtml(p.id)}" class="stt-status">Note for <strong>${escapeHtml(p.tag)}</strong></span>
                   <button type="button" class="btn btn-mic" onclick="toggleVoice('c-prod-${escapeHtml(p.id)}', 'stt-${escapeHtml(p.id)}', this)">🎙️ Voice</button>
                 </div>
-                <textarea id="c-prod-${escapeHtml(p.id)}" placeholder="Enter review notes or edit instructions for ${escapeHtml(p.tag)}...">${escapeHtml(p.comment || "")}</textarea>
+                <textarea id="c-prod-${escapeHtml(p.id)}" placeholder="Review notes for ${escapeHtml(p.tag)}...">${escapeHtml(p.comment || "")}</textarea>
               </div>
             ` : ""}
           </div>
@@ -958,27 +969,27 @@
 
       root.innerHTML = `
         <div class="quote-header-card">
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
-            <div>
-              <div class="quote-eyebrow">Costing Summary &amp; Quote Preview</div>
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+            <div style="min-width:0;">
+              <div class="quote-eyebrow">Costing Summary</div>
               <h1 class="quote-title">${escapeHtml(activeSession.projectName)}</h1>
             </div>
-            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+            <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
               <button type="button"
                       class="btn btn-comment-toggle ${hasOverall || overallCommentOpen ? "has-note" : ""}"
                       onclick="toggleOverallComment()">
-                💬 Overall Note
+                💬 Note
               </button>
               ${statusBadge(activeSession.status)}
             </div>
           </div>
 
           <div class="margin-bar">
-            <div>
-              <div style="font-weight:700; font-size:13px;">Target Margin %</div>
-              <div class="sub">Adjust margin % to simulate quote totals live</div>
+            <div style="min-width:0;">
+              <div style="font-weight:700; font-size:12.5px;">Target Margin %</div>
+              <div class="sub">Adjust to preview Quote &amp; Profit</div>
             </div>
-            <div style="display:flex; align-items:center; gap:6px;">
+            <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
               <input id="marginInput" class="margin-input" type="number" min="0" max="99" step="0.5"
                      value="${escapeHtml(calc.marginPct)}" oninput="updateDashboardMath()" />
               <span class="sub" style="font-weight:700;">%</span>
@@ -999,25 +1010,25 @@
               <div id="dashSales" class="kpi-val" style="color:#93c5fd;">${fmtMoney(calc.totalSales)}</div>
             </div>
             <div class="kpi-box">
-              <div class="kpi-label">Line Groups</div>
+              <div class="kpi-label">Items</div>
               <div class="kpi-val">${(activeSession.products || []).length}</div>
             </div>
           </div>
 
           ${overallCommentOpen ? `
-            <div class="comment-drawer" style="margin-top:14px; border-radius:10px; border:1px solid var(--border);">
+            <div class="comment-drawer" style="margin-top:12px; border-radius:9px; border:1px solid var(--border);">
               <div class="comment-toolbar">
-                <span id="stt-overall" class="stt-status">Overall project note (tap Voice to dictate)</span>
+                <span id="stt-overall" class="stt-status">Overall project note</span>
                 <button type="button" class="btn btn-mic" onclick="toggleVoice('c-overall', 'stt-overall', this)">🎙️ Voice</button>
               </div>
-              <textarea id="c-overall" placeholder="Add general quote comments or approval conditions...">${escapeHtml(activeSession.overallComment || "")}</textarea>
+              <textarea id="c-overall" placeholder="General quote notes or approval conditions...">${escapeHtml(activeSession.overallComment || "")}</textarea>
             </div>
           ` : ""}
         </div>
 
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-          <span class="sub" style="font-weight:700; text-transform:uppercase; letter-spacing:0.6px;">Schedule of Values</span>
-          <div style="display:flex; gap:6px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px;">
+          <span class="sub" style="font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">Quote Breakdown</span>
+          <div style="display:flex; gap:6px; flex-shrink:0;">
             <button type="button" class="btn" onclick="setAllAccordions(true)">Expand All</button>
             <button type="button" class="btn" onclick="setAllAccordions(false)">Collapse All</button>
           </div>

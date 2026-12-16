@@ -1,0 +1,89 @@
+{
+  "ProjectId": "96c819d3-0fe8-48aa-b010-a0955c8e2530",
+  "ProjectName": "Q26-199 - CIBC - 123 Commerce Valley, Markham L1, 2 - Refresh",
+  "MarginPercent": 18,
+  "HasScannedProposal": false,
+  "IsDirty": true,
+  "SavedAtUtc": "2026-12-16T06:45:46.1775092Z",
+  "Products": [
+    {
+      "SheetStartRow": 8,
+      "LegendTag": "CPT1",
+      "Description": "CPT1, Mohawk | Carpet Tile, STYLE GOES HERE, COLOUR IS BLUE, 24\u0022 x 24\u0022, Notes: INSTALL VERTICAL ASHLAR",
+      "Unit": "SY",
+      "TakeoffQty": 100,
+      "WasteRatio": 0.15,
+      "NetArea": 85,
+      "MoqBoxMultiple": 70,
+      "SupplyUnitCostRate": 10,
+      "SelectedAssemblyId": "",
+      "AppliedAssemblyName": "Carpet Tile \u2014 STD hello",
+      "AppliedFinishName": "Carpet Tile",
+      "AppliedAddOns": [
+        {
+          "LineId": "7d92298f1d9e4d58a67c760e37b4e06d",
+          "Description": "CPT STD ADH qqd weefberiuberiubwruhbwrubffuhbruhbrurhbfubg",
+          "Unit": "tubes",
+          "QtyRule": "Coverage (per Pail/Bag/Roll)",
+          "Qty": 1,
+          "UnitCostRate": 25,
+          "CalcMode": "SpreadCoveragePerUnit",
+          "BaseSource": "ProductQty",
+          "RoundingMode": "RoundUpWholeUnits",
+          "RuleValue": 150
+        },
+        {
+          "LineId": "96f2c957be8f49028c2c8eb4b7dedf69",
+          "Description": "CPT STD INSTALL",
+          "Unit": "SY",
+          "QtyRule": "Takeoff Qty",
+          "Qty": 100,
+          "UnitCostRate": 4.5,
+          "CalcMode": "MatchProductQty",
+          "BaseSource": "ProductQty",
+          "RoundingMode": "RoundUpWholeUnits",
+          "RuleValue": 0
+        },
+        {
+          "LineId": "28d98cb657534650b0ea006a05b46a78",
+          "Description": "CPT STD FREIGHT",
+          "Unit": "SY",
+          "QtyRule": "Order Qty",
+          "Qty": 140,
+          "UnitCostRate": 1.5,
+          "CalcMode": "MatchProductOrderQty",
+          "BaseSource": "ProductOrderQty",
+          "RoundingMode": "RoundUpWholeUnits",
+          "RuleValue": 0
+        },
+        {
+          "LineId": "f55f766cde6d446ea9b332460deece2b",
+          "Description": "ind",
+          "Unit": "ea",
+          "QtyRule": "Tariffs",
+          "Qty": 1,
+          "UnitCostRate": 150,
+          "CalcMode": "TariffPercent",
+          "BaseSource": "ProductQty",
+          "RoundingMode": "RoundUpWholeUnits",
+          "RuleValue": 10
+        }
+      ]
+    },
+    {
+      "SheetStartRow": 9,
+      "LegendTag": "CPT2",
+      "Description": "Custom Material 2",
+      "Unit": "SF",
+      "TakeoffQty": 500,
+      "WasteRatio": 0.15,
+      "NetArea": 250,
+      "MoqBoxMultiple": 5.67,
+      "SupplyUnitCostRate": 20,
+      "SelectedAssemblyId": "",
+      "AppliedAssemblyName": "",
+      "AppliedFinishName": "",
+      "AppliedAddOns": []
+    }
+  ]
+}
