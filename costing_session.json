@@ -1,10 +1,18 @@
 {
   "ProjectId": "96c819d3-0fe8-48aa-b010-a0955c8e2530",
   "ProjectName": "Q26-199 - CIBC - 123 Commerce Valley, Markham L1, 2 - Refresh",
+  "ProjectAddress": "123 Commerce Valley Drive East, Markham ON L3T 7W8, Canada",
+  "GCName": "MARANT | QUOIN",
+  "DueDate": "2026-12-17",
+  "DesignerName": "WZMH",
+  "ScopeNotes": "Flooring bid package; Addendum 01; 19 construction phases; after-hours/weekend work; construction start 22-Jan-2027 and completion 31-May-2027. Quoin requested quotes by 11:00 AM; Marant by noon.",
+  "AddendumRevisionNotes": "",
+  "Status": "Work-In-Progress",
+  "EmailType": "Invitation to Bid",
   "MarginPercent": 27,
   "HasScannedProposal": false,
   "IsDirty": true,
-  "SavedAtUtc": "2026-12-17T10:06:21.2137988Z",
+  "SavedAtUtc": "2026-12-17T12:34:15.985739Z",
   "Products": [
     {
       "SheetStartRow": 8,
