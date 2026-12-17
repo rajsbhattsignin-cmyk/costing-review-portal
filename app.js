@@ -482,7 +482,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
       ? `Order ${p.orderQty} ${p.unit} (Takeoff ${p.takeoffQty}, Box ${p.moqBoxMultiple})`
       : `${p.orderQty} ${p.unit} (Takeoff ${p.takeoffQty})`;
 
-    const childRowsHtml = (p.addOns || []).map(a => {
+    const addOnRowsHtml = (p.addOns || []).map(a => {
       const lineCalc = addOnMap.get(a.id) || { cost: a.cost, profit: 0, sales: a.cost };
       const qtyLine = a.isTariff ? `${a.ruleValue}% tariff` : `${a.qty} ${a.unit}`;
       const basisLine = a.qtyRule || "Takeoff Qty";
@@ -560,11 +560,11 @@ async function renderReview(reviewId, reloadFromServer = true) {
               <thead>
                 <tr>
                   <th>ITEM</th>
-                  <th class="num col-basis">QTY / BASIS</th>
-                  <th class="num col-rate">RATE</th>
-                  <th class="num col-amt">COST</th>
-                  <th class="num col-amt">PROFIT</th>
-                  <th class="num col-amt">SALES</th>
+                  <th class="num">QTY / BASIS</th>
+                  <th class="num">RATE</th>
+                  <th class="num">COST</th>
+                  <th class="num">PROFIT</th>
+                  <th class="num">SALES</th>
                 </tr>
               </thead>
               <tbody>
@@ -582,7 +582,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
                   <td class="num" style="color:#86f0dc; font-weight:700;">${fmtMoney(ps.parentProfit)}</td>
                   <td class="num" style="color:var(--gold); font-weight:700;">${fmtMoney(ps.parentSales)}</td>
                 </tr>
-                ${childRowsHtml}
+                ${addOnRowsHtml}
               </tbody>
             </table>
           </div>
