@@ -100,19 +100,26 @@ function normalizeSession(raw) {
     const netArea = Number(p.netArea ?? p.NetArea ?? takeoffQty) || 0;
     const moqBoxMultiple = Number(p.moqBoxMultiple ?? p.MoqBoxMultiple ?? 0) || 0;
     const orderQty = computeOrderQty(takeoffQty, moqBoxMultiple);
-    const supplyRate = Number(p.supplyUnitCostRate ?? p.SupplyUnitCostRate ?? 0) || 0;
+    const rawSupplyRate = p.supplyUnitCostRate ?? p.SupplyUnitCostRate;
+    const supplyRate = (rawSupplyRate !== null && rawSupplyRate !== undefined && rawSupplyRate !== "")
+      ? (Number(rawSupplyRate) || 0)
+      : 0;
     const parentCost = Math.round(orderQty * supplyRate * 100) / 100;
 
     const rawAddOns = Array.isArray(p.addOns) ? p.addOns : (Array.isArray(p.AppliedAddOns) ? p.AppliedAddOns : []);
     const addOns = rawAddOns.map((a, aIdx) => {
       const calcMode = String(a.calcMode || a.CalcMode || "");
       const qtyRule = String(a.qtyRule || a.QtyRule || "");
+      const baseValueDisplay = String(a.baseValueDisplay || a.BaseValueDisplay || "").trim();
       const ruleVal = Number(a.ruleValue ?? a.RuleValue ?? 0) || 0;
       const isTariff = Boolean(a.isTariff) ||
         calcMode === "TariffPercent" ||
         qtyRule.trim().toLowerCase() === "tariffs";
       const qty = Number(a.qty ?? a.Qty ?? 0) || 0;
-      const rate = Number(a.unitCostRate ?? a.UnitCostRate ?? 0) || 0;
+      const rawRate = a.unitCostRate ?? a.UnitCostRate;
+      const rate = (rawRate !== null && rawRate !== undefined && rawRate !== "")
+        ? (Number(rawRate) || 0)
+        : 0;
       const addOnUnit = String(a.unit || a.Unit || "EA");
       const cost = computeAddOnCost({ ...a, isTariff, qty, unitCostRate: rate, calcMode, qtyRule, ruleValue: ruleVal }, parentCost);
 
@@ -122,6 +129,7 @@ function normalizeSession(raw) {
         description: String(a.description || a.Description || `Line Item ${aIdx + 1}`),
         unit: addOnUnit,
         qtyRule: qtyRule || "Takeoff Qty",
+        baseValueDisplay,
         qty,
         unitCostRate: rate,
         calcMode,
@@ -150,6 +158,7 @@ function normalizeSession(raw) {
       supplyUnitCostRate: supplyRate,
       parentCost,
       assemblyName: String(p.appliedAssemblyName || p.AppliedAssemblyName || p.assemblyName || ""),
+      finishName: String(p.appliedFinishName || p.AppliedFinishName || p.finishName || ""),
       comment: String(p.comment ?? legacyNotes ?? ""),
       addOns
     };
@@ -178,7 +187,14 @@ async function fetchQueue() {
   const res = await fetch(`${RELAY_BASE_URL}/api/queue`);
   if (!res.ok) throw new Error(`Queue request failed (${res.status})`);
   const data = await res.json();
-  return Array.isArray(data) ? data : [];
+  if (!Array.isArray(data)) return [];
+  return data.map(item => ({
+    ...item,
+    reviewId: String(item.reviewId || item.ProjectId || "").trim(),
+    projectName: String(item.projectName || item.ProjectName || "Untitled Project").trim(),
+    marginPercent: item.marginPercent ?? item.MarginPercent ?? 18,
+    status: String(item.status || "pending")
+  }));
 }
 
 async function fetchReview(id) {
@@ -326,12 +342,14 @@ function syncDraftComments() {
 }
 
 function toggleOverviewSection() {
+  if (!activeSession) return;
   syncDraftComments();
   overviewExpanded = !overviewExpanded;
   renderReview(activeSession.reviewId, false);
 }
 
 function toggleAccordion(productId) {
+  if (!activeSession) return;
   syncDraftComments();
   if (expandedProductIds.has(productId)) expandedProductIds.delete(productId);
   else expandedProductIds.add(productId);
@@ -340,6 +358,7 @@ function toggleAccordion(productId) {
 
 function toggleCommentDrawer(event, productId) {
   event.stopPropagation();
+  if (!activeSession) return;
   syncDraftComments();
   if (openCommentIds.has(productId)) {
     openCommentIds.delete(productId);
@@ -352,15 +371,17 @@ function toggleCommentDrawer(event, productId) {
 
 function toggleOverallComment(event) {
   if (event) event.stopPropagation();
+  if (!activeSession) return;
   syncDraftComments();
   overallCommentOpen = !overallCommentOpen;
   renderReview(activeSession.reviewId, false);
 }
 
 function setAllAccordions(expand) {
+  if (!activeSession) return;
   syncDraftComments();
   expandedProductIds.clear();
-  if (expand && activeSession) {
+  if (expand) {
     (activeSession.products || []).forEach(p => expandedProductIds.add(p.id));
   }
   renderReview(activeSession.reviewId, false);
@@ -485,7 +506,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
     const addOnRowsHtml = (p.addOns || []).map(a => {
       const lineCalc = addOnMap.get(a.id) || { cost: a.cost, profit: 0, sales: a.cost };
       const qtyLine = a.isTariff ? `${a.ruleValue}% tariff` : `${a.qty} ${a.unit}`;
-      const basisLine = a.qtyRule || "Takeoff Qty";
+      const basisLine = a.baseValueDisplay ? `${a.qtyRule} • ${a.baseValueDisplay}` : (a.qtyRule || "Takeoff Qty");
       const rateLine = a.isTariff ? "Pass-through" : `${fmtMoney(a.unitCostRate)}/${a.unit}`;
 
       return `
@@ -505,7 +526,9 @@ async function renderReview(reviewId, reloadFromServer = true) {
 
     const assemblyBadge = p.assemblyName
       ? `<span class="status-chip">${escapeHtml(p.assemblyName)}</span>`
-      : `<span class="status-chip unassigned">${(p.addOns || []).length > 0 ? `${p.addOns.length} Add-On(s)` : "No Assembly"}</span>`;
+      : (p.finishName
+        ? `<span class="status-chip unassigned">${escapeHtml(p.finishName)}</span>`
+        : `<span class="status-chip unassigned">${(p.addOns || []).length > 0 ? `${p.addOns.length} Add-On(s)` : "No Assembly"}</span>`);
 
     return `
       <div class="product-card ${isOpen ? "expanded" : ""}">
