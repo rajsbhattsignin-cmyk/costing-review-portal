@@ -6,13 +6,13 @@
   "DueDate": "2026-12-17",
   "DesignerName": "WZMH",
   "ScopeNotes": "Flooring bid package; Addendum 01; 19 construction phases; after-hours/weekend work; construction start 22-Jan-2027 and completion 31-May-2027. Quoin requested quotes by 11:00 AM; Marant by noon.",
-  "AddendumRevisionNotes": "nothing to report",
-  "Status": "WIP",
+  "AddendumRevisionNotes": "",
+  "Status": "Work-In-Progress",
   "EmailType": "Invitation to Bid",
-  "MarginPercent": 27,
+  "MarginPercent": 29,
   "HasScannedProposal": false,
   "IsDirty": true,
-  "SavedAtUtc": "2026-12-17T12:34:15.985739Z",
+  "SavedAtUtc": "2026-12-17T13:28:11.6312257Z",
   "Products": [
     {
       "SheetStartRow": 8,
