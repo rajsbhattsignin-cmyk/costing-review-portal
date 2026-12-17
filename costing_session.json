@@ -1,10 +1,10 @@
 {
   "ProjectId": "96c819d3-0fe8-48aa-b010-a0955c8e2530",
   "ProjectName": "Q26-199 - CIBC - 123 Commerce Valley, Markham L1, 2 - Refresh",
-  "MarginPercent": 18,
+  "MarginPercent": 27,
   "HasScannedProposal": false,
   "IsDirty": true,
-  "SavedAtUtc": "2026-12-16T06:45:46.1775092Z",
+  "SavedAtUtc": "2026-12-17T10:06:21.2137988Z",
   "Products": [
     {
       "SheetStartRow": 8,
@@ -13,77 +13,199 @@
       "Unit": "SY",
       "TakeoffQty": 100,
       "WasteRatio": 0.15,
-      "NetArea": 85,
+      "NetArea": 80,
       "MoqBoxMultiple": 70,
-      "SupplyUnitCostRate": 10,
+      "SupplyUnitCostRate": 0,
       "SelectedAssemblyId": "",
-      "AppliedAssemblyName": "Carpet Tile \u2014 STD hello",
-      "AppliedFinishName": "Carpet Tile",
-      "AppliedAddOns": [
-        {
-          "LineId": "7d92298f1d9e4d58a67c760e37b4e06d",
-          "Description": "CPT STD ADH qqd weefberiuberiubwruhbwrubffuhbruhbrurhbfubg",
-          "Unit": "tubes",
-          "QtyRule": "Coverage (per Pail/Bag/Roll)",
-          "Qty": 1,
-          "UnitCostRate": 25,
-          "CalcMode": "SpreadCoveragePerUnit",
-          "BaseSource": "ProductQty",
-          "RoundingMode": "RoundUpWholeUnits",
-          "RuleValue": 150
-        },
-        {
-          "LineId": "96f2c957be8f49028c2c8eb4b7dedf69",
-          "Description": "CPT STD INSTALL",
-          "Unit": "SY",
-          "QtyRule": "Takeoff Qty",
-          "Qty": 100,
-          "UnitCostRate": 4.5,
-          "CalcMode": "MatchProductQty",
-          "BaseSource": "ProductQty",
-          "RoundingMode": "RoundUpWholeUnits",
-          "RuleValue": 0
-        },
-        {
-          "LineId": "28d98cb657534650b0ea006a05b46a78",
-          "Description": "CPT STD FREIGHT",
-          "Unit": "SY",
-          "QtyRule": "Order Qty",
-          "Qty": 140,
-          "UnitCostRate": 1.5,
-          "CalcMode": "MatchProductOrderQty",
-          "BaseSource": "ProductOrderQty",
-          "RoundingMode": "RoundUpWholeUnits",
-          "RuleValue": 0
-        },
-        {
-          "LineId": "f55f766cde6d446ea9b332460deece2b",
-          "Description": "ind",
-          "Unit": "ea",
-          "QtyRule": "Tariffs",
-          "Qty": 1,
-          "UnitCostRate": 150,
-          "CalcMode": "TariffPercent",
-          "BaseSource": "ProductQty",
-          "RoundingMode": "RoundUpWholeUnits",
-          "RuleValue": 10
-        }
-      ]
+      "AppliedAssemblyName": "",
+      "AppliedFinishName": "",
+      "AppliedAddOns": []
     },
     {
       "SheetStartRow": 9,
       "LegendTag": "CPT2",
       "Description": "Custom Material 2",
+      "Unit": "SY",
+      "TakeoffQty": 312.5,
+      "WasteRatio": 0.25,
+      "NetArea": 250,
+      "MoqBoxMultiple": 6.5,
+      "SupplyUnitCostRate": 25,
+      "SelectedAssemblyId": "",
+      "AppliedAssemblyName": "Carpet Tile \u2014 STD",
+      "AppliedFinishName": "Carpet Tile",
+      "AppliedAddOns": [
+        {
+          "LineId": "42076454bf484098a056f82c2a8af7bd",
+          "Description": "CPT STD ADH",
+          "Unit": "PAILS",
+          "QtyRule": "Coverage (per Pail/Bag/Roll)",
+          "BaseValueDisplay": "3 PAILS FOR TAKEOFF QTY",
+          "Qty": 3,
+          "IsQtyManualOverride": false,
+          "UnitCostRate": 200,
+          "CalcMode": "SpreadCoveragePerUnit",
+          "BaseSource": "ProductQty",
+          "RoundingMode": "RoundUpWholeUnits",
+          "RuleValue": 150,
+          "CoveragePerUnit": 150,
+          "CoverageUseCustomNetAreaWaste": false,
+          "CoverageCustomWasteRatio": 0,
+          "WasteRatio": 0,
+          "PercentageValue": 5,
+          "FixedCountValue": 1
+        },
+        {
+          "LineId": "a6a4c98018f04d1a98b38d4e9af757c7",
+          "Description": "CPT STD INSTALL",
+          "Unit": "SY",
+          "QtyRule": "Attic Stock",
+          "BaseValueDisplay": "Takeoff Qty: 312.5 SY",
+          "Qty": 16,
+          "IsQtyManualOverride": false,
+          "UnitCostRate": 4.5,
+          "CalcMode": "PercentOfProductAmount",
+          "BaseSource": "ProductQty",
+          "RoundingMode": "RoundUpWholeUnits",
+          "RuleValue": 5,
+          "CoveragePerUnit": 150,
+          "CoverageUseCustomNetAreaWaste": false,
+          "CoverageCustomWasteRatio": 0,
+          "WasteRatio": 0,
+          "PercentageValue": 5,
+          "FixedCountValue": 1
+        },
+        {
+          "LineId": "f126e88435864d0ea55a0d9b8f214015",
+          "Description": "CPT STD FREIGHT",
+          "Unit": "EA",
+          "QtyRule": "Order Qty",
+          "BaseValueDisplay": "Order Qty: 318.5 SY",
+          "Qty": 318.5,
+          "IsQtyManualOverride": false,
+          "UnitCostRate": 1.5,
+          "CalcMode": "MatchProductOrderQty",
+          "BaseSource": "ProductOrderQty",
+          "RoundingMode": "RoundUpWholeUnits",
+          "RuleValue": 0,
+          "CoveragePerUnit": 150,
+          "CoverageUseCustomNetAreaWaste": false,
+          "CoverageCustomWasteRatio": 0,
+          "WasteRatio": 0,
+          "PercentageValue": 5,
+          "FixedCountValue": 1
+        }
+      ]
+    },
+    {
+      "SheetStartRow": 10,
+      "LegendTag": "FLOOR LEVELLING",
+      "Description": "CPT / TILE",
       "Unit": "SF",
       "TakeoffQty": 500,
-      "WasteRatio": 0.15,
-      "NetArea": 250,
-      "MoqBoxMultiple": 5.67,
-      "SupplyUnitCostRate": 20,
+      "WasteRatio": 0,
+      "NetArea": 500,
+      "MoqBoxMultiple": 0,
+      "SupplyUnitCostRate": 15,
       "SelectedAssemblyId": "",
       "AppliedAssemblyName": "",
       "AppliedFinishName": "",
       "AppliedAddOns": []
+    },
+    {
+      "SheetStartRow": 11,
+      "LegendTag": "CPT-1",
+      "Description": "CPT-1, Shaw | Carpet Tile, STYLE GOES HERE, COLOUR IS BLUE, 24\u0022 x 24\u0022, Notes: INSTALL VERTICAL ASHLAR",
+      "Unit": "SY",
+      "TakeoffQty": 0,
+      "WasteRatio": 0,
+      "NetArea": 0,
+      "MoqBoxMultiple": 0,
+      "SupplyUnitCostRate": null,
+      "SelectedAssemblyId": "",
+      "AppliedAssemblyName": "",
+      "AppliedFinishName": "Carpet Tile",
+      "AppliedAddOns": []
+    },
+    {
+      "SheetStartRow": 12,
+      "LegendTag": "testing",
+      "Description": "testing, Carpet Tile",
+      "Unit": "SY",
+      "TakeoffQty": 0,
+      "WasteRatio": 0,
+      "NetArea": 0,
+      "MoqBoxMultiple": 0,
+      "SupplyUnitCostRate": null,
+      "SelectedAssemblyId": "",
+      "AppliedAssemblyName": "",
+      "AppliedFinishName": "Carpet Tile",
+      "AppliedAddOns": []
+    },
+    {
+      "SheetStartRow": 13,
+      "LegendTag": "MAT-6",
+      "Description": "Custom Material 6",
+      "Unit": "SF",
+      "TakeoffQty": 0,
+      "WasteRatio": 0,
+      "NetArea": 0,
+      "MoqBoxMultiple": 0,
+      "SupplyUnitCostRate": null,
+      "SelectedAssemblyId": "",
+      "AppliedAssemblyName": "",
+      "AppliedFinishName": "",
+      "AppliedAddOns": []
+    }
+  ],
+  "WorkflowMilestones": [
+    {
+      "Key": "FolderFilesCreated",
+      "Label": "Project folder and files created",
+      "IsCompleted": true,
+      "CompletedAt": "2026-12-17T02:19:07.8539503-05:00"
+    },
+    {
+      "Key": "FinishesAddedAsProducts",
+      "Label": "Material finishes added as products in takeoff",
+      "IsCompleted": true,
+      "CompletedAt": "2026-12-17T02:19:08.6598907-05:00"
+    },
+    {
+      "Key": "SupplierPricingSent",
+      "Label": "Supplier pricing sent",
+      "IsCompleted": true,
+      "CompletedAt": "2026-12-17T02:19:10.3846035-05:00"
+    },
+    {
+      "Key": "SupplierPricingReceived",
+      "Label": "Supplier pricing received",
+      "IsCompleted": true,
+      "CompletedAt": "2026-12-17T02:19:11.4640775-05:00"
+    },
+    {
+      "Key": "TakeoffDone",
+      "Label": "Takeoff done",
+      "IsCompleted": false,
+      "CompletedAt": null
+    },
+    {
+      "Key": "CostingDone",
+      "Label": "Costing done",
+      "IsCompleted": false,
+      "CompletedAt": null
+    },
+    {
+      "Key": "ProjectReviewProgress",
+      "Label": "Project review in progress",
+      "IsCompleted": false,
+      "CompletedAt": null
+    },
+    {
+      "Key": "ProjectReviewCompleted",
+      "Label": "Project review completed",
+      "IsCompleted": false,
+      "CompletedAt": null
     }
   ]
 }
