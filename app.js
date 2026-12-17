@@ -308,12 +308,8 @@ function updateDashboardMath() {
     ps.addOnLines.forEach(al => {
       const profitEl = document.getElementById(`line-profit-${al.id}`);
       const salesEl = document.getElementById(`line-sales-${al.id}`);
-      const mSalesEl = document.getElementById(`m-sales-${al.id}`);
-      const mProfitEl = document.getElementById(`m-profit-${al.id}`);
       if (profitEl) profitEl.textContent = fmtMoney(al.profit);
       if (salesEl) salesEl.textContent = fmtMoney(al.sales);
-      if (mSalesEl) mSalesEl.textContent = fmtMoney(al.sales);
-      if (mProfitEl) mProfitEl.textContent = fmtMoney(al.profit);
     });
   });
 }
@@ -425,7 +421,7 @@ async function renderQueue() {
         <div class="product-card" style="cursor:pointer; margin-bottom:8px;" onclick="location.hash='#/review/${encodeURIComponent(item.reviewId)}'">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
             <div style="min-width:0;">
-              <div style="font-weight:700; font-size:13px; color:var(--teal); overflow-wrap:anywhere;">${escapeHtml(item.projectName)}</div>
+              <div style="font-weight:700; font-size:12.5px; color:var(--teal); overflow-wrap:anywhere;">${escapeHtml(item.projectName)}</div>
               <div class="sub" style="margin-top:2px;">Margin: <span style="color:var(--blue-soft); font-weight:600;">${escapeHtml(item.marginPercent ?? 18)}%</span></div>
             </div>
             ${statusBadge(item.status)}
@@ -486,31 +482,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
       ? `Order ${p.orderQty} ${p.unit} (Takeoff ${p.takeoffQty}, Box ${p.moqBoxMultiple})`
       : `${p.orderQty} ${p.unit} (Takeoff ${p.takeoffQty})`;
 
-    const mobileAddOnRowsHtml = (p.addOns || []).map(a => {
-      const lineCalc = addOnMap.get(a.id) || { cost: a.cost, profit: 0, sales: a.cost };
-      const qtyLine = a.isTariff ? `${a.ruleValue}% tariff` : `${a.qty} ${a.unit}`;
-      const basisLine = a.qtyRule || "Takeoff Qty";
-      const rateLine = a.isTariff ? "Pass-through" : `${fmtMoney(a.unitCostRate)}/${a.unit}`;
-
-      return `
-        <div class="addon-m-row">
-          <div class="addon-m-top">
-            <div class="addon-m-title">${escapeHtml(a.description)}</div>
-            <div class="addon-m-amt">
-              <div id="m-sales-${escapeHtml(a.id)}" class="addon-m-sales">${fmtMoney(lineCalc.sales)}</div>
-              <div class="addon-m-cost">Cost ${fmtMoney(lineCalc.cost)}</div>
-            </div>
-          </div>
-          <div class="addon-m-meta">
-            <span>Qty: <strong style="color:var(--text-secondary);">${escapeHtml(qtyLine)}</strong> (${escapeHtml(basisLine)})</span>
-            <span>Rate: <strong style="color:#b8c0cc;">${escapeHtml(rateLine)}</strong></span>
-            <span>Profit: <strong id="m-profit-${escapeHtml(a.id)}" style="color:#86f0dc;">${fmtMoney(lineCalc.profit)}</strong></span>
-          </div>
-        </div>
-      `;
-    }).join("");
-
-    const desktopAddOnRowsHtml = (p.addOns || []).map(a => {
+    const childRowsHtml = (p.addOns || []).map(a => {
       const lineCalc = addOnMap.get(a.id) || { cost: a.cost, profit: 0, sales: a.cost };
       const qtyLine = a.isTariff ? `${a.ruleValue}% tariff` : `${a.qty} ${a.unit}`;
       const basisLine = a.qtyRule || "Takeoff Qty";
@@ -538,7 +510,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
     return `
       <div class="product-card ${isOpen ? "expanded" : ""}">
         <div class="product-top-row" onclick="toggleAccordion('${escapeHtml(p.id)}')">
-          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:5px; min-width:0;">
+          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; min-width:0;">
             <span class="legend-tag">${escapeHtml(p.tag)}</span>
             ${assemblyBadge}
           </div>
@@ -551,7 +523,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
               💬${hasComment ? " •" : ""}
             </button>
             <span class="rate-chip">${fmtMoney(p.supplyUnitCostRate)}/${escapeHtml(p.unit)}</span>
-            <button type="button" class="btn btn-ghost" style="padding:3px 6px;">
+            <button type="button" class="btn btn-ghost" style="padding:2px 5px;">
               ${isOpen ? "▾" : "▸"}
             </button>
           </div>
@@ -584,25 +556,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
 
         ${isOpen ? `
           <div class="addon-ledger">
-            <div class="addon-mobile-list">
-              <div class="addon-m-row">
-                <div class="addon-m-top">
-                  <div class="addon-m-title">Supply — ${escapeHtml(p.tag)}</div>
-                  <div class="addon-m-amt">
-                    <div class="addon-m-sales">${fmtMoney(ps.parentSales)}</div>
-                    <div class="addon-m-cost">Cost ${fmtMoney(ps.parentCost)}</div>
-                  </div>
-                </div>
-                <div class="addon-m-meta">
-                  <span>Qty: <strong style="color:var(--text-secondary);">${escapeHtml(qtyDetail)}</strong></span>
-                  <span>Rate: <strong style="color:#b8c0cc;">${fmtMoney(p.supplyUnitCostRate)}/${escapeHtml(p.unit)}</strong></span>
-                  <span>Profit: <strong style="color:#86f0dc;">${fmtMoney(ps.parentProfit)}</strong></span>
-                </div>
-              </div>
-              ${mobileAddOnRowsHtml}
-            </div>
-
-            <table class="quote-table addon-desktop-table">
+            <table class="quote-table">
               <thead>
                 <tr>
                   <th>ITEM</th>
@@ -628,7 +582,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
                   <td class="num" style="color:#86f0dc; font-weight:700;">${fmtMoney(ps.parentProfit)}</td>
                   <td class="num" style="color:var(--gold); font-weight:700;">${fmtMoney(ps.parentSales)}</td>
                 </tr>
-                ${desktopAddOnRowsHtml}
+                ${childRowsHtml}
               </tbody>
             </table>
           </div>
@@ -637,15 +591,15 @@ async function renderReview(reviewId, reloadFromServer = true) {
         <div class="card-totals-strip">
           <div class="fin-col">
             <span class="fin-lbl cost">COST</span>
-            <span id="sub-cost-${escapeHtml(p.id)}" class="fin-val cost" style="font-size:11px;">${fmtMoney(ps.pCost)}</span>
+            <span id="sub-cost-${escapeHtml(p.id)}" class="fin-val cost" style="font-size:10.5px;">${fmtMoney(ps.pCost)}</span>
           </div>
           <div class="fin-col">
             <span class="fin-lbl profit">PROFIT</span>
-            <span id="sub-profit-${escapeHtml(p.id)}" class="fin-val profit" style="font-size:11px;">${fmtMoney(ps.pProfit)}</span>
+            <span id="sub-profit-${escapeHtml(p.id)}" class="fin-val profit" style="font-size:10.5px;">${fmtMoney(ps.pProfit)}</span>
           </div>
           <div class="fin-col">
             <span class="fin-lbl sales">SALES</span>
-            <span id="sub-sales-${escapeHtml(p.id)}" class="fin-val sales" style="font-size:12px;">${fmtMoney(ps.pSales)}</span>
+            <span id="sub-sales-${escapeHtml(p.id)}" class="fin-val sales" style="font-size:11.5px;">${fmtMoney(ps.pSales)}</span>
           </div>
         </div>
 
@@ -681,7 +635,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
             💬 Note${hasOverall ? " •" : ""}
           </button>
           ${statusBadge(activeSession.status)}
-          <span class="btn btn-ghost" style="padding:2px 6px; font-size:10.5px;">
+          <span class="btn btn-ghost" style="padding:2px 6px; font-size:10px;">
             ${overviewExpanded ? "▴" : "▾"}
           </span>
         </div>
@@ -719,7 +673,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
 
         <div class="margin-bar">
           <div style="min-width:0;">
-            <div style="font-weight:700; font-size:11.5px; color:var(--text);">Margin %</div>
+            <div style="font-weight:700; font-size:11px; color:var(--text);">Margin %</div>
             <div class="sub">Adjust to preview Profit &amp; Sales</div>
           </div>
           <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
