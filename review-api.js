@@ -62,7 +62,8 @@ function normalizeSession(raw) {
   const rawProducts = Array.isArray(raw.products) ? raw.products : (Array.isArray(raw.Products) ? raw.Products : []);
 
   const products = rawProducts.map((p, pIdx) => {
-    const id = String(p.id || p.Id || p.LegendTag || `prod-${pIdx + 1}`); const tag = String(p.tag \vert{}\vert{} p.LegendTag \vert{}\vert{} `ITEM-${pIdx + 1}`);
+    const id = String(p.id || p.Id || p.LegendTag || `prod-${pIdx + 1}`);
+    const tag = String(p.tag || p.LegendTag || `ITEM-${pIdx + 1}`);
     const description = String(p.description || p.Description || "");
     const unit = String(p.unit || p.Unit || "EA");
     const takeoffQty = Number(p.takeoffQty ?? p.TakeoffQty ?? 0) || 0;
@@ -96,7 +97,65 @@ function normalizeSession(raw) {
       return {
         id: String(a.id || a.LineId || `${id}-addon-${aIdx + 1}`),
         lineId: String(a.lineId || a.LineId || `${id}-addon-${aIdx + 1}`),
-        description: String(a.description || a.Description || `Line Item ${aIdx + 1}`), unit: addOnUnit, qtyRule: qtyRule \vert{}\vert{} "Takeoff Qty", baseValueDisplay, qty, unitCostRate: rate, calcMode, ruleValue: ruleVal, isTariff, cost }; });  const legacyNotes = [ p.comment, ...(Array.isArray(p.bases) ? p.bases.map(b => b.comment) : []), ...rawAddOns.map(a => a.comment) ].filter(Boolean).join(" \vert{} ");  return { id, tag, description, unit, takeoffQty, wasteRatio, netArea, moqBoxMultiple, orderQty, supplyUnitCostRate: supplyRate, parentCost, assemblyName: String(p.appliedAssemblyName \vert{}\vert{} p.AppliedAssemblyName \vert{}\vert{} p.assemblyName \vert{}\vert{} ""), finishName: String(p.appliedFinishName \vert{}\vert{} p.AppliedFinishName \vert{}\vert{} p.finishName \vert{}\vert{} ""), comment: String(p.comment ?? legacyNotes ?? ""), addOns }; });  return { reviewId, projectId: reviewId, projectName, projectAddress, gcName: parseGcList(gcRaw).join(" \vert{} "), dueDate, designerName, scopeNotes, addendumRevisionNotes: addendumNotes, marginPercent, status, sentAt: raw.sentAt \vert{}\vert{} raw.SavedAtUtc \vert{}\vert{} "", reviewedAt: raw.reviewedAt \vert{}\vert{} "", overallComment: String(raw.overallComment \vert{}\vert{} ""), products }; }  async function fetchQueue() { const res = await fetch(`${RELAY_BASE_URL}/api/queue`);
+        description: String(a.description || a.Description || `Line Item ${aIdx + 1}`),
+        unit: addOnUnit,
+        qtyRule: qtyRule || "Takeoff Qty",
+        baseValueDisplay,
+        qty,
+        unitCostRate: rate,
+        calcMode,
+        ruleValue: ruleVal,
+        isTariff,
+        cost
+      };
+    });
+
+    const legacyNotes = [
+      p.comment,
+      ...(Array.isArray(p.bases) ? p.bases.map(b => b.comment) : []),
+      ...rawAddOns.map(a => a.comment)
+    ].filter(Boolean).join(" | ");
+
+    return {
+      id,
+      tag,
+      description,
+      unit,
+      takeoffQty,
+      wasteRatio,
+      netArea,
+      moqBoxMultiple,
+      orderQty,
+      supplyUnitCostRate: supplyRate,
+      parentCost,
+      assemblyName: String(p.appliedAssemblyName || p.AppliedAssemblyName || p.assemblyName || ""),
+      finishName: String(p.appliedFinishName || p.AppliedFinishName || p.finishName || ""),
+      comment: String(p.comment ?? legacyNotes ?? ""),
+      addOns
+    };
+  });
+
+  return {
+    reviewId,
+    projectId: reviewId,
+    projectName,
+    projectAddress,
+    gcName: parseGcList(gcRaw).join(" | "),
+    dueDate,
+    designerName,
+    scopeNotes,
+    addendumRevisionNotes: addendumNotes,
+    marginPercent,
+    status,
+    sentAt: raw.sentAt || raw.SavedAtUtc || "",
+    reviewedAt: raw.reviewedAt || "",
+    overallComment: String(raw.overallComment || ""),
+    products
+  };
+}
+
+async function fetchQueue() {
+  const res = await fetch(`${RELAY_BASE_URL}/api/queue`);
   if (!res.ok) throw new Error(`Queue request failed (${res.status})`);
   const data = await res.json();
   if (!Array.isArray(data)) return [];
@@ -112,7 +171,39 @@ function normalizeSession(raw) {
 async function fetchReview(id) {
   const res = await fetch(`${RELAY_BASE_URL}/api/review?id=${encodeURIComponent(id)}`);
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`Review request failed (${res.status})`); const raw = await res.json(); return normalizeSession(raw); }  async function postReviewSubmission(session) { const productComments = (session.products \vert{}\vert{} []) .filter(p => p.comment && p.comment.trim()) .map(p => ({ productId: p.id, tag: p.tag, description: p.description, comment: p.comment.trim() }));  const signalPayload = { ...session, reviewSignal: { reviewId: session.reviewId, projectId: session.projectId, projectName: session.projectName, decision: session.status, decisionLabel: session.status === "approved" ? "APPROVED" : "REJECTED", decidedAt: session.reviewedAt, marginPercent: session.marginPercent, overallComment: String(session.overallComment \vert{}\vert{} "").trim(), productComments, hasReasons: Boolean((session.overallComment && session.overallComment.trim()) \vert{}\vert{} productComments.length > 0), notifyTarget: "notification_panel" } };  const res = await fetch(`${RELAY_BASE_URL}/api/review/submit`, {
+  if (!res.ok) throw new Error(`Review request failed (${res.status})`);
+  const raw = await res.json();
+  return normalizeSession(raw);
+}
+
+async function postReviewSubmission(session) {
+  const productComments = (session.products || [])
+    .filter(p => p.comment && p.comment.trim())
+    .map(p => ({
+      productId: p.id,
+      tag: p.tag,
+      description: p.description,
+      comment: p.comment.trim()
+    }));
+
+  const signalPayload = {
+    ...session,
+    reviewSignal: {
+      reviewId: session.reviewId,
+      projectId: session.projectId,
+      projectName: session.projectName,
+      decision: session.status,
+      decisionLabel: session.status === "approved" ? "APPROVED" : "REJECTED",
+      decidedAt: session.reviewedAt,
+      marginPercent: session.marginPercent,
+      overallComment: String(session.overallComment || "").trim(),
+      productComments,
+      hasReasons: Boolean((session.overallComment && session.overallComment.trim()) || productComments.length > 0),
+      notifyTarget: "notification_panel"
+    }
+  };
+
+  const res = await fetch(`${RELAY_BASE_URL}/api/review/submit`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(signalPayload)

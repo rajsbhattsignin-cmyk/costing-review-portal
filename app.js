@@ -86,10 +86,13 @@ function switchQueueTab(tab) {
 async function renderQueue() {
   activeSession = null;
   closeApproveModal();
-  document.getElementById("reviewFooter").style.display = "none";
-  document.getElementById("modeSubtitle").textContent = "Queue • Tap to open quote";
+  const footer = document.getElementById("reviewFooter");
+  const subtitle = document.getElementById("modeSubtitle");
+  if (footer) footer.style.display = "none";
+  if (subtitle) subtitle.textContent = "Queue • Tap to open quote";
 
   const root = document.getElementById("viewRoot");
+  if (!root) return;
   root.innerHTML = `<div class="empty-state">Loading quote queue...</div>`;
 
   try {
@@ -105,10 +108,13 @@ async function renderQueue() {
 
 async function renderReview(reviewId, reloadFromServer = true) {
   const root = document.getElementById("viewRoot");
+  if (!root) return;
+  const footer = document.getElementById("reviewFooter");
+  const subtitle = document.getElementById("modeSubtitle");
 
   if (reloadFromServer || !activeSession) {
-    document.getElementById("reviewFooter").style.display = "none";
-    document.getElementById("modeSubtitle").textContent = "Loading quote...";
+    if (footer) footer.style.display = "none";
+    if (subtitle) subtitle.textContent = "Loading quote...";
     root.innerHTML = `<div class="empty-state">Loading quote breakdown...</div>`;
 
     try {
@@ -124,13 +130,13 @@ async function renderReview(reviewId, reloadFromServer = true) {
   }
 
   if (!activeSession) {
-    document.getElementById("reviewFooter").style.display = "none";
+    if (footer) footer.style.display = "none";
     root.innerHTML = `<div class="empty-state">Quote <strong>${escapeHtml(reviewId)}</strong> not found.</div>`;
     return;
   }
 
-  document.getElementById("reviewFooter").style.display = "block";
-  document.getElementById("modeSubtitle").textContent = `← Queue  •  ${activeSession.projectName}`;
+  if (footer) footer.style.display = "block";
+  if (subtitle) subtitle.textContent = `← Queue  •  ${activeSession.projectName}`;
 
   const calc = computeTotals(activeSession, activeSession.marginPercent);
   root.innerHTML = buildReviewHtml(activeSession, calc, expandedProductIds);
@@ -261,5 +267,14 @@ async function render() {
   }
 }
 
-window.addEventListener("hashchange", render);
-window.addEventListener("load", render);
+function handleRouteChange() {
+  render().catch(err => {
+    const root = document.getElementById("viewRoot");
+    if (root) {
+      root.innerHTML = `<div class="empty-state">Render error: ${escapeHtml(err.message)}</div>`;
+    }
+  });
+}
+
+window.addEventListener("hashchange", handleRouteChange);
+window.addEventListener("load", handleRouteChange);
