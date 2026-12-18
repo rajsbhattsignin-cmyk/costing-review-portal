@@ -10,7 +10,7 @@ function syncStickyMarginState() {
   if (!card) return;
   const topbarBottom = topbar ? topbar.getBoundingClientRect().bottom : 56;
   const rect = card.getBoundingClientRect();
-  const isStuck = rect.top <= topbarBottom + 4 && window.scrollY > 12;
+  const isStuck = rect.top <= topbarBottom + 8 && window.scrollY > 4;
   card.classList.toggle("is-stuck", isStuck);
 }
 
@@ -157,7 +157,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
 
   const calc = computeTotals(activeSession, activeSession.marginPercent);
   root.innerHTML = buildReviewHtml(activeSession, calc, expandedProductIds);
-  syncStickyMarginState();
+  requestAnimationFrame(syncStickyMarginState);
 }
 
 function openApproveModal() {
