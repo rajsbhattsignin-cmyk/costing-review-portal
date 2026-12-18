@@ -464,7 +464,6 @@ async function renderReview(reviewId, reloadFromServer = true) {
     const addOnRowsHtml = (p.addOns || []).map(a => {
       const lineCalc = addOnMap.get(a.id) || { cost: a.cost, profit: 0, sales: a.cost };
       const qtyLine = a.isTariff ? `${a.ruleValue}% tariff` : `${a.qty} ${a.unit}`;
-      const basisLine = a.baseValueDisplay ? `${a.qtyRule} • ${a.baseValueDisplay}` : (a.qtyRule || "Takeoff Qty");
       const rateLine = a.isTariff ? "Pass-through" : `${fmtMoney(a.unitCostRate)}/${a.unit}`;
 
       return `
@@ -472,7 +471,6 @@ async function renderReview(reviewId, reloadFromServer = true) {
           <td><div class="item-title">${escapeHtml(a.description)}</div></td>
           <td class="num">
             <div class="item-title">${escapeHtml(qtyLine)}</div>
-            <div class="item-sub">${escapeHtml(basisLine)}</div>
           </td>
           <td class="num" style="color:#b8c0cc;">${escapeHtml(rateLine)}</td>
           <td class="num" style="color:#ffffff; font-weight:700;">${fmtMoney(lineCalc.cost)}</td>
@@ -539,7 +537,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
               <thead>
                 <tr>
                   <th>ITEM</th>
-                  <th class="num">QTY / BASIS</th>
+                  <th class="num">QTY</th>
                   <th class="num">RATE</th>
                   <th class="num">COST</th>
                   <th class="num">PROFIT</th>
