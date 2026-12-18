@@ -4,6 +4,16 @@ let expandedProductIds = new Set();
 let activeRecognizer = null;
 let activeMicBtn = null;
 
+function syncStickyMarginState() {
+  const card = document.getElementById("marginTotalsCard");
+  const topbar = document.querySelector(".topbar");
+  if (!card) return;
+  const topbarBottom = topbar ? topbar.getBoundingClientRect().bottom : 56;
+  const rect = card.getBoundingClientRect();
+  const isStuck = rect.top <= topbarBottom + 4 && window.scrollY > 12;
+  card.classList.toggle("is-stuck", isStuck);
+}
+
 function showToast(msg, isError = false) {
   const el = document.getElementById("toast");
   if (!el) return;
@@ -147,6 +157,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
 
   const calc = computeTotals(activeSession, activeSession.marginPercent);
   root.innerHTML = buildReviewHtml(activeSession, calc, expandedProductIds);
+  syncStickyMarginState();
 }
 
 function openApproveModal() {
@@ -285,3 +296,5 @@ function handleRouteChange() {
 
 window.addEventListener("hashchange", handleRouteChange);
 window.addEventListener("load", handleRouteChange);
+window.addEventListener("scroll", syncStickyMarginState, { passive: true });
+window.addEventListener("resize", syncStickyMarginState, { passive: true });

@@ -34,19 +34,7 @@
 
 * { box-sizing: border-box; }
 
-html {
-  margin: 0;
-  padding: 0;
-  max-width: 100%;
-  overflow-x: clip;
-  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
-  background: var(--bg);
-  color: var(--text);
-  line-height: 1.35;
-  -webkit-tap-highlight-color: transparent;
-}
-
-body {
+html, body {
   margin: 0;
   padding: 0;
   max-width: 100%;
@@ -187,7 +175,7 @@ body {
   color: var(--red);
 }
 
-/* Compact Project Overview Card (always expanded, no backgrounds on fields) */
+/* Compact Project Overview Card (always expanded, aligned label/value columns) */
 .overview-card {
   background: var(--surface-2);
   border: 1px solid var(--border);
@@ -214,32 +202,37 @@ body {
 .overview-title {
   font-size: 13.5px;
   font-weight: 700;
-  margin: 4px 0 6px;
+  margin: 4px 0 8px;
   line-height: 1.25;
   color: var(--text);
   overflow-wrap: anywhere;
 }
 
 .overview-lines {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: minmax(98px, auto) minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 4px;
   font-size: 11px;
   color: var(--text-secondary);
+  align-items: start;
 }
 
-.overview-line {
+.overview-line-label {
+  color: var(--blue-soft);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.overview-line-val {
   margin: 0;
   padding: 0;
   background: transparent;
   border: none;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.overview-line-label {
-  color: var(--blue-soft);
-  font-weight: 600;
+  min-width: 0;
 }
 
 .gc-chips-wrap {
@@ -347,6 +340,12 @@ body {
   font-weight: 600;
   color: var(--red);
   line-height: 1.4;
+}
+
+@media (max-width: 639px) {
+  .margin-totals-card.is-stuck .margin-disclaimer {
+    display: none;
+  }
 }
 
 .kpi-grid {

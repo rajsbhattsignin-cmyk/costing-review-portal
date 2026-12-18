@@ -189,16 +189,22 @@ function buildReviewHtml(session, calc, expandedIds) {
       <h1 class="overview-title">${escapeHtml(session.projectName)}</h1>
 
       <div class="overview-lines">
-        <p class="overview-line"><span class="overview-line-label">Address:</span> ${escapeHtml(addressDisplay)}</p>
-        <p class="overview-line"><span class="overview-line-label">Due Date:</span> ${escapeHtml(dueDateDisplay)}</p>
-        <p class="overview-line"><span class="overview-line-label">Designer:</span> ${escapeHtml(designerDisplay)}</p>
-        <p class="overview-line"><span class="overview-line-label">GCs:</span> <span class="gc-chips-wrap">${renderGcChipsHtml(session.gcName)}</span></p>
-        <p class="overview-line"><span class="overview-line-label">Scope Notes:</span> ${escapeHtml(scopeDisplay)}</p>
-        <p class="overview-line"><span class="overview-line-label">Addendum Notes:</span> ${escapeHtml(addendumDisplay)}</p>
+        <span class="overview-line-label">Address</span>
+        <p class="overview-line-val">${escapeHtml(addressDisplay)}</p>
+        <span class="overview-line-label">Due Date</span>
+        <p class="overview-line-val">${escapeHtml(dueDateDisplay)}</p>
+        <span class="overview-line-label">Designer</span>
+        <p class="overview-line-val">${escapeHtml(designerDisplay)}</p>
+        <span class="overview-line-label">GCs</span>
+        <div class="overview-line-val"><span class="gc-chips-wrap">${renderGcChipsHtml(session.gcName)}</span></div>
+        <span class="overview-line-label">Scope Notes</span>
+        <p class="overview-line-val">${escapeHtml(scopeDisplay)}</p>
+        <span class="overview-line-label">Addendum Notes</span>
+        <p class="overview-line-val">${escapeHtml(addendumDisplay)}</p>
       </div>
     </div>
 
-    <div class="margin-totals-card">
+    <div id="marginTotalsCard" class="margin-totals-card">
       <div class="margin-bar">
         <div style="min-width:0;">
           <div style="font-weight:700; font-size:13px; color:var(--text);">Margin % Preview</div>
