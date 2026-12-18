@@ -34,11 +34,23 @@
 
 * { box-sizing: border-box; }
 
-html, body {
+html {
   margin: 0;
   padding: 0;
   max-width: 100%;
-  overflow-x: hidden;
+  overflow-x: clip;
+  font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.35;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  max-width: 100%;
+  overflow-x: clip;
   font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
   background: var(--bg);
   color: var(--text);
@@ -70,7 +82,7 @@ html, body {
   margin-bottom: 10px;
   position: sticky;
   top: 6px;
-  z-index: 30;
+  z-index: 40;
 }
 
 .nav-home-btn {
@@ -130,6 +142,12 @@ html, body {
 }
 
 .btn:active { transform: scale(0.98); }
+
+.btn-toggle-all.is-expanded {
+  background: var(--teal-soft);
+  border-color: var(--teal);
+  color: var(--teal);
+}
 
 .btn-approve {
   background: #164e3a;
@@ -251,11 +269,16 @@ html, body {
 
 /* Standalone Margin & Totals Strip */
 .margin-totals-card {
+  position: -webkit-sticky;
+  position: sticky;
+  top: 62px;
+  z-index: 35;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 10px;
   margin-bottom: 10px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.38);
 }
 
 .margin-bar {
@@ -440,17 +463,11 @@ html, body {
   transform: scale(1.06);
 }
 
-.toggle-hint {
-  font-size: 9.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+.addon-hint {
+  font-size: 10px;
+  font-style: italic;
   color: var(--muted);
-  margin-left: 2px;
-}
-
-.product-top-row:hover .toggle-hint {
-  color: var(--teal);
+  margin: -2px 0 6px 2px;
 }
 
 .legend-tag {
@@ -483,7 +500,7 @@ html, body {
   font-size: 11px;
   font-weight: 500;
   color: var(--text);
-  margin-bottom: 7px;
+  margin-bottom: 6px;
   overflow-wrap: anywhere;
 }
 
@@ -802,7 +819,7 @@ textarea:focus {
   background: rgba(28, 30, 34, 0.96);
   border-top: 1px solid var(--border);
   padding: 8px;
-  z-index: 30;
+  z-index: 45;
 }
 
 .footer-inner {

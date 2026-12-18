@@ -78,6 +78,13 @@ function setAllAccordions(expand) {
   renderReview(activeSession.reviewId, false);
 }
 
+function toggleAllAccordions() {
+  if (!activeSession) return;
+  const products = activeSession.products || [];
+  const allExpanded = products.length > 0 && products.every(p => expandedProductIds.has(p.id));
+  setAllAccordions(!allExpanded);
+}
+
 function switchQueueTab(tab) {
   currentTab = tab;
   renderQueue();

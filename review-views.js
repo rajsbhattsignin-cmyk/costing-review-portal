@@ -55,8 +55,10 @@ function buildQueueHtml(pending, done, visible, tab) {
 
 function buildReviewHtml(session, calc, expandedIds) {
   const summaryMap = new Map(calc.productSummaries.map(s => [s.productId, s]));
+  const products = session.products || [];
+  const allExpanded = products.length > 0 && products.every(p => expandedIds.has(p.id));
 
-  const productCardsHtml = (session.products || []).map(p => {
+  const productCardsHtml = products.map(p => {
     const isOpen = expandedIds.has(p.id);
     const ps = summaryMap.get(p.id) || { parentCost: 0, parentProfit: 0, parentSales: 0, pCost: 0, pProfit: 0, pSales: 0, addOnLines: [] };
     const addOnMap = new Map(ps.addOnLines.map(x => [x.id, x]));
@@ -64,6 +66,8 @@ function buildReviewHtml(session, calc, expandedIds) {
     const qtyDetail = p.moqBoxMultiple > 0
       ? `Order <span class="order-qty-num">${escapeHtml(p.orderQty)}</span> ${escapeHtml(p.unit)} (Takeoff ${escapeHtml(p.takeoffQty)}, Box ${escapeHtml(p.moqBoxMultiple)})`
       : `<span class="order-qty-num">${escapeHtml(p.orderQty)}</span> ${escapeHtml(p.unit)} (Takeoff ${escapeHtml(p.takeoffQty)})`;
+
+    const wastePct = Math.round(p.wasteRatio * 10000) / 100;
 
     const addOnRowsHtml = (p.addOns || []).map(a => {
       const lineCalc = addOnMap.get(a.id) || { cost: a.cost, profit: 0, sales: a.cost };
@@ -90,7 +94,6 @@ function buildReviewHtml(session, calc, expandedIds) {
           <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; min-width:0;">
             <span class="toggle-arrow" aria-hidden="true">${isOpen ? "▾" : "▸"}</span>
             <span class="legend-tag">${escapeHtml(p.tag)}</span>
-            <span class="toggle-hint">${isOpen ? "Collapse" : "Expand"}</span>
           </div>
 
           <div class="card-actions">
@@ -98,17 +101,20 @@ function buildReviewHtml(session, calc, expandedIds) {
           </div>
         </div>
 
+        <div class="addon-hint">${isOpen ? "Click header above to hide add-on details.." : "Expand section to view add-on details.."}</div>
+
         <div class="product-desc">${escapeHtml(p.description)}</div>
 
         <div class="product-metrics-row">
           <div class="qty-stack">
+            <div><span class="qty-lbl">Order Qty: </span><span class="qty-order-val">${escapeHtml(p.orderQty)} ${escapeHtml(p.unit)}</span></div>
             <div>
-              <span class="qty-lbl">Qty: </span>
-              <span class="qty-order-val"><span class="order-qty-num">${escapeHtml(p.orderQty)}</span> ${escapeHtml(p.unit)}</span>
-              <span class="qty-takeoff-val"> (${escapeHtml(p.takeoffQty)} ${escapeHtml(p.unit)})</span>
+              <span class="qty-net-val">${escapeHtml(p.netArea)} ${escapeHtml(p.unit)}</span>
+              <span class="qty-takeoff-val"> (Net) + </span>
+              <span class="waste-val">${escapeHtml(wastePct)}%</span>
+              <span class="qty-takeoff-val"> (Waste) = </span>
+              <span class="qty-takeoff-val">${escapeHtml(p.takeoffQty)} ${escapeHtml(p.unit)} (Takeoff)</span>
             </div>
-            <div><span class="qty-lbl">Waste: </span><span class="waste-val">${Math.round(p.wasteRatio * 10000) / 100}%</span></div>
-            <div><span class="qty-lbl">Net Area: </span><span class="qty-net-val">${escapeHtml(p.netArea)} ${escapeHtml(p.unit)}</span></div>
           </div>
         </div>
 
@@ -224,16 +230,17 @@ function buildReviewHtml(session, calc, expandedIds) {
         </div>
         <div class="kpi-box">
           <div class="kpi-label">Products</div>
-          <div class="kpi-val" style="color:var(--blue-soft);">${(session.products || []).length}</div>
+          <div class="kpi-val" style="color:var(--blue-soft);">${products.length}</div>
         </div>
       </div>
     </div>
 
     <div class="section-strip">
-      <span class="section-title">Scanned Products in Memory (${(session.products || []).length})</span>
+      <span class="section-title">Scanned Products in Memory (${products.length})</span>
       <div style="display:flex; gap:5px; flex-shrink:0;">
-        <button type="button" class="btn" onclick="setAllAccordions(true)">Expand All</button>
-        <button type="button" class="btn" onclick="setAllAccordions(false)">Collapse All</button>
+        <button id="toggleAllBtn" type="button" class="btn btn-toggle-all ${allExpanded ? "is-expanded" : ""}" onclick="toggleAllAccordions()">
+          ${allExpanded ? "▾ Collapse All" : "▸ Expand All"}
+        </button>
       </div>
     </div>
 
