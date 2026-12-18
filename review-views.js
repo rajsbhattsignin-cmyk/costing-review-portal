@@ -84,25 +84,17 @@ function buildReviewHtml(session, calc, expandedIds) {
       `;
     }).join("");
 
-    const assemblyBadge = p.assemblyName
-      ? `<span class="status-chip">${escapeHtml(p.assemblyName)}</span>`
-      : (p.finishName
-        ? `<span class="status-chip unassigned">${escapeHtml(p.finishName)}</span>`
-        : `<span class="status-chip unassigned">${(p.addOns || []).length > 0 ? `${p.addOns.length} Add-On(s)` : "No Assembly"}</span>`);
-
     return `
       <div class="product-card ${isOpen ? "expanded" : ""}">
-        <div class="product-top-row" onclick="toggleAccordion('${escapeHtml(p.id)}')">
-          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; min-width:0;">
+        <div class="product-top-row" onclick="toggleAccordion('${escapeHtml(p.id)}')" title="Click to ${isOpen ? "collapse" : "expand"} product breakdown">
+          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; min-width:0;">
+            <span class="toggle-arrow" aria-hidden="true">${isOpen ? "▾" : "▸"}</span>
             <span class="legend-tag">${escapeHtml(p.tag)}</span>
-            ${assemblyBadge}
+            <span class="toggle-hint">${isOpen ? "Collapse" : "Expand"}</span>
           </div>
 
           <div class="card-actions">
             <span class="rate-chip">${fmtMoney(p.supplyUnitCostRate)}/${escapeHtml(p.unit)}</span>
-            <button type="button" class="btn btn-ghost" style="padding:2px 5px;">
-              ${isOpen ? "▾" : "▸"}
-            </button>
           </div>
         </div>
 
@@ -116,7 +108,7 @@ function buildReviewHtml(session, calc, expandedIds) {
               <span class="qty-takeoff-val"> (${escapeHtml(p.takeoffQty)} ${escapeHtml(p.unit)})</span>
             </div>
             <div><span class="qty-lbl">Waste: </span><span class="waste-val">${Math.round(p.wasteRatio * 10000) / 100}%</span></div>
-            <div><span class="qty-lbl">Net Area: </span><span class="qty-order-val">${escapeHtml(p.netArea)} ${escapeHtml(p.unit)}</span></div>
+            <div><span class="qty-lbl">Net Area: </span><span class="qty-net-val">${escapeHtml(p.netArea)} ${escapeHtml(p.unit)}</span></div>
           </div>
         </div>
 
@@ -155,7 +147,7 @@ function buildReviewHtml(session, calc, expandedIds) {
         ` : ""}
 
         <div class="card-totals-strip">
-          <span class="card-totals-label">All-Inclusive Product Total</span>
+          <span class="card-totals-label">${escapeHtml(p.tag)} SUBTOTAL</span>
           <div class="card-totals-values">
             <div class="fin-col">
               <span class="fin-lbl cost">COST</span>
