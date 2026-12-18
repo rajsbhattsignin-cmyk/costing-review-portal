@@ -13,6 +13,7 @@
   --teal: #7ce8d5;
   --teal-soft: rgba(124, 232, 213, 0.14);
   --blue-soft: #9cdcfe;
+  --order-qty-blue: #0000ff;
   --gold: #f5de9b;
   --gold-muted: #c5a869;
   --rate-gold: #dcdcaa;
@@ -466,7 +467,7 @@ html, body {
 }
 
 .qty-lbl { color: var(--blue-soft); font-weight: 600; }
-.qty-order-val { color: var(--blue-soft); font-weight: 700; }
+.qty-order-val { color: var(--order-qty-blue); font-weight: 700; }
 .qty-takeoff-val { color: #ffffff; font-weight: 400; }
 .waste-val { color: var(--waste-amber); font-weight: 700; }
 
@@ -562,6 +563,11 @@ table.quote-table tbody tr:last-child td { border-bottom: none; }
   font-size: 11px;
   line-height: 1.3;
   overflow-wrap: anywhere;
+}
+
+.order-qty-num {
+  color: var(--order-qty-blue);
+  font-weight: 700;
 }
 
 .item-sub {

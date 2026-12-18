@@ -62,8 +62,8 @@ function buildReviewHtml(session, calc, expandedIds) {
     const addOnMap = new Map(ps.addOnLines.map(x => [x.id, x]));
 
     const qtyDetail = p.moqBoxMultiple > 0
-      ? `Order ${p.orderQty} ${p.unit} (Takeoff ${p.takeoffQty}, Box ${p.moqBoxMultiple})`
-      : `${p.orderQty} ${p.unit} (Takeoff ${p.takeoffQty})`;
+      ? `Order <span class="order-qty-num">${escapeHtml(p.orderQty)}</span> ${escapeHtml(p.unit)} (Takeoff ${escapeHtml(p.takeoffQty)}, Box ${escapeHtml(p.moqBoxMultiple)})`
+      : `<span class="order-qty-num">${escapeHtml(p.orderQty)}</span> ${escapeHtml(p.unit)} (Takeoff ${escapeHtml(p.takeoffQty)})`;
 
     const addOnRowsHtml = (p.addOns || []).map(a => {
       const lineCalc = addOnMap.get(a.id) || { cost: a.cost, profit: 0, sales: a.cost };
@@ -112,7 +112,7 @@ function buildReviewHtml(session, calc, expandedIds) {
           <div class="qty-stack">
             <div>
               <span class="qty-lbl">Qty: </span>
-              <span class="qty-order-val">${escapeHtml(p.orderQty)} ${escapeHtml(p.unit)}</span>
+              <span class="qty-order-val"><span class="order-qty-num">${escapeHtml(p.orderQty)}</span> ${escapeHtml(p.unit)}</span>
               <span class="qty-takeoff-val"> (${escapeHtml(p.takeoffQty)} ${escapeHtml(p.unit)})</span>
             </div>
             <div><span class="qty-lbl">Waste: </span><span class="waste-val">${Math.round(p.wasteRatio * 10000) / 100}%</span></div>
@@ -137,10 +137,10 @@ function buildReviewHtml(session, calc, expandedIds) {
                 <tr>
                   <td>
                     <div class="item-title">Supply — ${escapeHtml(p.tag)}</div>
-                    <div class="item-sub">${escapeHtml(qtyDetail)}</div>
+                    <div class="item-sub">${qtyDetail}</div>
                   </td>
                   <td class="num">
-                    <div class="item-title">${escapeHtml(p.orderQty)} ${escapeHtml(p.unit)}</div>
+                    <div class="item-title"><span class="order-qty-num">${escapeHtml(p.orderQty)}</span> ${escapeHtml(p.unit)}</div>
                     <div class="item-sub">Takeoff ${escapeHtml(p.takeoffQty)}</div>
                   </td>
                   <td class="num" style="color:#b8c0cc;">${fmtMoney(p.supplyUnitCostRate)}/${escapeHtml(p.unit)}</td>
