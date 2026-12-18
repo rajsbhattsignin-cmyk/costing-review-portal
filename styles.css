@@ -318,10 +318,11 @@ html, body {
 }
 
 .margin-disclaimer {
-  margin-top: 7px;
-  font-size: 10px;
-  color: var(--waste-amber);
-  line-height: 1.35;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--red);
+  line-height: 1.4;
 }
 
 .kpi-grid {

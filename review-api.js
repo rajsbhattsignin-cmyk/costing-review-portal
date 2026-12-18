@@ -1,0 +1,173 @@
+const RELAY_BASE_URL = "https://dry-boat-07dc.rajsbhattsignin.workers.dev".replace(/\/+$/, "");
+
+function fmtMoney(val) {
+  return "$" + Number(val || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function escapeHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function parseGcList(rawGc) {
+  if (Array.isArray(rawGc)) {
+    return rawGc.map(g => String(g || "").trim()).filter(g => g && g.toUpperCase() !== "UNASSIGNED");
+  }
+  return String(rawGc || "")
+    .split(/[,;/|]+/)
+    .map(g => g.trim())
+    .filter(g => g && g.toUpperCase() !== "UNASSIGNED");
+}
+
+function computeOrderQty(takeoffQty, moqBoxMultiple) {
+  const takeoff = Math.max(0, Number(takeoffQty) || 0);
+  const box = Math.max(0, Number(moqBoxMultiple) || 0);
+  if (box <= 1e-9 || takeoff <= 1e-9) return Math.round(takeoff * 10000) / 10000;
+  const boxesNeeded = Math.max(1, Math.ceil((takeoff / box) - 1e-9));
+  return Math.round(boxesNeeded * box * 10000) / 10000;
+}
+
+function computeAddOnCost(addOn, parentCost) {
+  const calcMode = String(addOn.calcMode || addOn.CalcMode || "");
+  const qtyRule = String(addOn.qtyRule || addOn.QtyRule || "");
+  const ruleVal = Number(addOn.ruleValue ?? addOn.RuleValue ?? 0) || 0;
+  const isTariff = Boolean(addOn.isTariff) ||
+    calcMode === "TariffPercent" ||
+    qtyRule.trim().toLowerCase() === "tariffs";
+
+  if (isTariff) {
+    return Math.round(Math.max(0, parentCost) * (Math.max(0, ruleVal) / 100) * 100) / 100;
+  }
+
+  const qty = Math.max(0, Number(addOn.qty ?? addOn.Qty ?? 0) || 0);
+  const rate = Math.max(0, Number(addOn.unitCostRate ?? addOn.UnitCostRate ?? 0) || 0);
+  return Math.round(qty * rate * 100) / 100;
+}
+
+function normalizeSession(raw) {
+  if (!raw) return null;
+  const reviewId = String(raw.reviewId || raw.ProjectId || "").trim();
+  const projectName = String(raw.projectName || raw.ProjectName || "Untitled Project").trim();
+  const projectAddress = String(raw.projectAddress || raw.ProjectAddress || "").trim();
+  const gcRaw = raw.gcName ?? raw.GCName ?? raw.gcs ?? raw.GCs ?? "";
+  const dueDate = String(raw.dueDate || raw.DueDate || "").trim();
+  const designerName = String(raw.designerName || raw.DesignerName || "").trim();
+  const scopeNotes = String(raw.scopeNotes || raw.ScopeNotes || "").trim();
+  const addendumNotes = String(raw.addendumRevisionNotes || raw.AddendumRevisionNotes || raw.addendumNotes || raw.AddendumNotes || "").trim();
+  const marginPercent = Math.min(99, Math.max(0, Number(raw.marginPercent ?? raw.MarginPercent ?? 18) || 0));
+  const status = String(raw.status || "pending");
+  const rawProducts = Array.isArray(raw.products) ? raw.products : (Array.isArray(raw.Products) ? raw.Products : []);
+
+  const products = rawProducts.map((p, pIdx) => {
+    const id = String(p.id || p.Id || p.LegendTag || `prod-${pIdx + 1}`); const tag = String(p.tag \vert{}\vert{} p.LegendTag \vert{}\vert{} `ITEM-${pIdx + 1}`);
+    const description = String(p.description || p.Description || "");
+    const unit = String(p.unit || p.Unit || "EA");
+    const takeoffQty = Number(p.takeoffQty ?? p.TakeoffQty ?? 0) || 0;
+    const wasteRatio = Number(p.wasteRatio ?? p.WasteRatio ?? 0) || 0;
+    const netArea = Number(p.netArea ?? p.NetArea ?? takeoffQty) || 0;
+    const moqBoxMultiple = Number(p.moqBoxMultiple ?? p.MoqBoxMultiple ?? 0) || 0;
+    const orderQty = computeOrderQty(takeoffQty, moqBoxMultiple);
+    const rawSupplyRate = p.supplyUnitCostRate ?? p.SupplyUnitCostRate;
+    const supplyRate = (rawSupplyRate !== null && rawSupplyRate !== undefined && rawSupplyRate !== "")
+      ? (Number(rawSupplyRate) || 0)
+      : 0;
+    const parentCost = Math.round(orderQty * supplyRate * 100) / 100;
+
+    const rawAddOns = Array.isArray(p.addOns) ? p.addOns : (Array.isArray(p.AppliedAddOns) ? p.AppliedAddOns : []);
+    const addOns = rawAddOns.map((a, aIdx) => {
+      const calcMode = String(a.calcMode || a.CalcMode || "");
+      const qtyRule = String(a.qtyRule || a.QtyRule || "");
+      const baseValueDisplay = String(a.baseValueDisplay || a.BaseValueDisplay || "").trim();
+      const ruleVal = Number(a.ruleValue ?? a.RuleValue ?? 0) || 0;
+      const isTariff = Boolean(a.isTariff) ||
+        calcMode === "TariffPercent" ||
+        qtyRule.trim().toLowerCase() === "tariffs";
+      const qty = Number(a.qty ?? a.Qty ?? 0) || 0;
+      const rawRate = a.unitCostRate ?? a.UnitCostRate;
+      const rate = (rawRate !== null && rawRate !== undefined && rawRate !== "")
+        ? (Number(rawRate) || 0)
+        : 0;
+      const addOnUnit = String(a.unit || a.Unit || "EA");
+      const cost = computeAddOnCost({ ...a, isTariff, qty, unitCostRate: rate, calcMode, qtyRule, ruleValue: ruleVal }, parentCost);
+
+      return {
+        id: String(a.id || a.LineId || `${id}-addon-${aIdx + 1}`),
+        lineId: String(a.lineId || a.LineId || `${id}-addon-${aIdx + 1}`),
+        description: String(a.description || a.Description || `Line Item ${aIdx + 1}`), unit: addOnUnit, qtyRule: qtyRule \vert{}\vert{} "Takeoff Qty", baseValueDisplay, qty, unitCostRate: rate, calcMode, ruleValue: ruleVal, isTariff, cost }; });  const legacyNotes = [ p.comment, ...(Array.isArray(p.bases) ? p.bases.map(b => b.comment) : []), ...rawAddOns.map(a => a.comment) ].filter(Boolean).join(" \vert{} ");  return { id, tag, description, unit, takeoffQty, wasteRatio, netArea, moqBoxMultiple, orderQty, supplyUnitCostRate: supplyRate, parentCost, assemblyName: String(p.appliedAssemblyName \vert{}\vert{} p.AppliedAssemblyName \vert{}\vert{} p.assemblyName \vert{}\vert{} ""), finishName: String(p.appliedFinishName \vert{}\vert{} p.AppliedFinishName \vert{}\vert{} p.finishName \vert{}\vert{} ""), comment: String(p.comment ?? legacyNotes ?? ""), addOns }; });  return { reviewId, projectId: reviewId, projectName, projectAddress, gcName: parseGcList(gcRaw).join(" \vert{} "), dueDate, designerName, scopeNotes, addendumRevisionNotes: addendumNotes, marginPercent, status, sentAt: raw.sentAt \vert{}\vert{} raw.SavedAtUtc \vert{}\vert{} "", reviewedAt: raw.reviewedAt \vert{}\vert{} "", overallComment: String(raw.overallComment \vert{}\vert{} ""), products }; }  async function fetchQueue() { const res = await fetch(`${RELAY_BASE_URL}/api/queue`);
+  if (!res.ok) throw new Error(`Queue request failed (${res.status})`);
+  const data = await res.json();
+  if (!Array.isArray(data)) return [];
+  return data.map(item => ({
+    ...item,
+    reviewId: String(item.reviewId || item.ProjectId || "").trim(),
+    projectName: String(item.projectName || item.ProjectName || "Untitled Project").trim(),
+    marginPercent: item.marginPercent ?? item.MarginPercent ?? 18,
+    status: String(item.status || "pending")
+  }));
+}
+
+async function fetchReview(id) {
+  const res = await fetch(`${RELAY_BASE_URL}/api/review?id=${encodeURIComponent(id)}`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Review request failed (${res.status})`); const raw = await res.json(); return normalizeSession(raw); }  async function postReviewSubmission(session) { const productComments = (session.products \vert{}\vert{} []) .filter(p => p.comment && p.comment.trim()) .map(p => ({ productId: p.id, tag: p.tag, description: p.description, comment: p.comment.trim() }));  const signalPayload = { ...session, reviewSignal: { reviewId: session.reviewId, projectId: session.projectId, projectName: session.projectName, decision: session.status, decisionLabel: session.status === "approved" ? "APPROVED" : "REJECTED", decidedAt: session.reviewedAt, marginPercent: session.marginPercent, overallComment: String(session.overallComment \vert{}\vert{} "").trim(), productComments, hasReasons: Boolean((session.overallComment && session.overallComment.trim()) \vert{}\vert{} productComments.length > 0), notifyTarget: "notification_panel" } };  const res = await fetch(`${RELAY_BASE_URL}/api/review/submit`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(signalPayload)
+  });
+  if (!res.ok) throw new Error(`Submit failed (${res.status})`);
+  return await res.json();
+}
+
+function lineSales(cost, divisor, isTariff) {
+  if (isTariff || divisor <= 0.0001) return Math.round(cost * 100) / 100;
+  return Math.round((cost / divisor) * 100) / 100;
+}
+
+function computeTotals(session, marginPct) {
+  const m = Math.min(99, Math.max(0, Number(marginPct) || 0));
+  const divisor = 1 - (m / 100);
+
+  let totalCost = 0;
+  let totalProfit = 0;
+  let totalSales = 0;
+
+  const productSummaries = (session.products || []).map(p => {
+    const parentCost = Number(p.parentCost) || 0;
+    const parentSales = lineSales(parentCost, divisor, false);
+    const parentProfit = Math.round((parentSales - parentCost) * 100) / 100;
+
+    let addOnCost = 0;
+    let addOnSales = 0;
+
+    const addOnLines = (p.addOns || []).map(a => {
+      const c = computeAddOnCost(a, parentCost);
+      const s = lineSales(c, divisor, a.isTariff);
+      const profit = Math.round((s - c) * 100) / 100;
+      a.cost = c;
+      addOnCost += c;
+      addOnSales += s;
+      return { id: a.id, cost: c, profit, sales: s };
+    });
+
+    const pCost = Math.round((parentCost + addOnCost) * 100) / 100;
+    const pSales = Math.round((parentSales + addOnSales) * 100) / 100;
+    const pProfit = Math.round((pSales - pCost) * 100) / 100;
+
+    totalCost += pCost;
+    totalProfit += pProfit;
+    totalSales += pSales;
+
+    return { productId: p.id, parentCost, parentProfit, parentSales, pCost, pProfit, pSales, addOnLines };
+  });
+
+  return {
+    marginPct: m,
+    totalCost: Math.round(totalCost * 100) / 100,
+    totalProfit: Math.round(totalProfit * 100) / 100,
+    totalSales: Math.round(totalSales * 100) / 100,
+    productSummaries
+  };
+}
