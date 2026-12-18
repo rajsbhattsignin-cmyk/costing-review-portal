@@ -3,9 +3,6 @@ const RELAY_BASE_URL = "https://dry-boat-07dc.rajsbhattsignin.workers.dev".repla
 let currentTab = "pending";
 let activeSession = null;
 let expandedProductIds = new Set();
-let openCommentIds = new Set();
-let overallCommentOpen = false;
-let overviewExpanded = true;
 let activeRecognizer = null;
 let activeMicBtn = null;
 
@@ -297,7 +294,6 @@ function updateDashboardMath() {
   const input = document.getElementById("marginInput");
   if (!input) return;
 
-  syncDraftComments();
   const calc = computeTotals(activeSession, input.value);
   activeSession.marginPercent = calc.marginPct;
 
@@ -330,56 +326,24 @@ function updateDashboardMath() {
   });
 }
 
-function syncDraftComments() {
-  if (!activeSession) return;
-  const overallEl = document.getElementById("c-overall");
-  if (overallEl) activeSession.overallComment = overallEl.value;
-
-  (activeSession.products || []).forEach(p => {
-    const el = document.getElementById(`c-prod-${p.id}`);
-    if (el) p.comment = el.value;
-  });
-}
-
-function toggleOverviewSection() {
-  if (!activeSession) return;
-  syncDraftComments();
-  overviewExpanded = !overviewExpanded;
-  renderReview(activeSession.reviewId, false);
+function stepMarginInput(delta) {
+  const input = document.getElementById("marginInput");
+  if (!input) return;
+  const current = Number(input.value) || 0;
+  const next = Math.min(99, Math.max(0, Math.round((current + delta) * 100) / 100));
+  input.value = String(next);
+  updateDashboardMath();
 }
 
 function toggleAccordion(productId) {
   if (!activeSession) return;
-  syncDraftComments();
   if (expandedProductIds.has(productId)) expandedProductIds.delete(productId);
   else expandedProductIds.add(productId);
   renderReview(activeSession.reviewId, false);
 }
 
-function toggleCommentDrawer(event, productId) {
-  event.stopPropagation();
-  if (!activeSession) return;
-  syncDraftComments();
-  if (openCommentIds.has(productId)) {
-    openCommentIds.delete(productId);
-  } else {
-    openCommentIds.add(productId);
-    expandedProductIds.add(productId);
-  }
-  renderReview(activeSession.reviewId, false);
-}
-
-function toggleOverallComment(event) {
-  if (event) event.stopPropagation();
-  if (!activeSession) return;
-  syncDraftComments();
-  overallCommentOpen = !overallCommentOpen;
-  renderReview(activeSession.reviewId, false);
-}
-
 function setAllAccordions(expand) {
   if (!activeSession) return;
-  syncDraftComments();
   expandedProductIds.clear();
   if (expand) {
     (activeSession.products || []).forEach(p => expandedProductIds.add(p.id));
@@ -400,6 +364,7 @@ function switchQueueTab(tab) {
 
 async function renderQueue() {
   activeSession = null;
+  closeApproveModal();
   document.getElementById("reviewFooter").style.display = "none";
   document.getElementById("modeSubtitle").textContent = "Queue • Tap to open quote";
 
@@ -466,13 +431,8 @@ async function renderReview(reviewId, reloadFromServer = true) {
     try {
       activeSession = await fetchReview(reviewId);
       expandedProductIds.clear();
-      openCommentIds.clear();
       if (activeSession && Array.isArray(activeSession.products)) {
-        activeSession.products.forEach(p => {
-          expandedProductIds.add(p.id);
-          if (p.comment && p.comment.trim()) openCommentIds.add(p.id);
-        });
-        overallCommentOpen = Boolean(activeSession.overallComment && activeSession.overallComment.trim());
+        activeSession.products.forEach(p => expandedProductIds.add(p.id));
       }
     } catch (err) {
       root.innerHTML = `<div class="empty-state">Failed to load quote: ${escapeHtml(err.message)}</div>`;
@@ -494,8 +454,6 @@ async function renderReview(reviewId, reloadFromServer = true) {
 
   const productCardsHtml = (activeSession.products || []).map(p => {
     const isOpen = expandedProductIds.has(p.id);
-    const isCommentOpen = openCommentIds.has(p.id);
-    const hasComment = Boolean(p.comment && p.comment.trim());
     const ps = summaryMap.get(p.id) || { parentCost: 0, parentProfit: 0, parentSales: 0, pCost: 0, pProfit: 0, pSales: 0, addOnLines: [] };
     const addOnMap = new Map(ps.addOnLines.map(x => [x.id, x]));
 
@@ -539,12 +497,6 @@ async function renderReview(reviewId, reloadFromServer = true) {
           </div>
 
           <div class="card-actions">
-            <button type="button"
-                    class="btn btn-comment-toggle ${hasComment || isCommentOpen ? "has-note" : ""}"
-                    title="Note / Reason for ${escapeHtml(p.tag)}"
-                    onclick="toggleCommentDrawer(event, '${escapeHtml(p.id)}')">
-              💬${hasComment ? " •" : ""}
-            </button>
             <span class="rate-chip">${fmtMoney(p.supplyUnitCostRate)}/${escapeHtml(p.unit)}</span>
             <button type="button" class="btn btn-ghost" style="padding:2px 5px;">
               ${isOpen ? "▾" : "▸"}
@@ -556,9 +508,13 @@ async function renderReview(reviewId, reloadFromServer = true) {
 
         <div class="product-metrics-row">
           <div class="qty-stack">
-            <div><span class="qty-lbl">Qty: </span><span class="qty-val">${escapeHtml(p.orderQty)} ${escapeHtml(p.unit)}</span></div>
+            <div>
+              <span class="qty-lbl">Qty: </span>
+              <span class="qty-order-val">${escapeHtml(p.orderQty)} ${escapeHtml(p.unit)}</span>
+              <span class="qty-takeoff-val"> (${escapeHtml(p.takeoffQty)} ${escapeHtml(p.unit)})</span>
+            </div>
             <div><span class="qty-lbl">Waste: </span><span class="waste-val">${Math.round(p.wasteRatio * 10000) / 100}%</span></div>
-            <div><span class="qty-lbl">Net Area: </span><span class="qty-val">${escapeHtml(p.netArea)} ${escapeHtml(p.unit)}</span></div>
+            <div><span class="qty-lbl">Net Area: </span><span class="qty-order-val">${escapeHtml(p.netArea)} ${escapeHtml(p.unit)}</span></div>
           </div>
 
           <div class="parent-fin-row">
@@ -612,140 +568,86 @@ async function renderReview(reviewId, reloadFromServer = true) {
         ` : ""}
 
         <div class="card-totals-strip">
-          <div class="fin-col">
-            <span class="fin-lbl cost">COST</span>
-            <span id="sub-cost-${escapeHtml(p.id)}" class="fin-val cost" style="font-size:10.5px;">${fmtMoney(ps.pCost)}</span>
-          </div>
-          <div class="fin-col">
-            <span class="fin-lbl profit">PROFIT</span>
-            <span id="sub-profit-${escapeHtml(p.id)}" class="fin-val profit" style="font-size:10.5px;">${fmtMoney(ps.pProfit)}</span>
-          </div>
-          <div class="fin-col">
-            <span class="fin-lbl sales">SALES</span>
-            <span id="sub-sales-${escapeHtml(p.id)}" class="fin-val sales" style="font-size:11.5px;">${fmtMoney(ps.pSales)}</span>
+          <span class="card-totals-label">All-Inclusive Product Total</span>
+          <div class="card-totals-values">
+            <div class="fin-col">
+              <span class="fin-lbl cost">COST</span>
+              <span id="sub-cost-${escapeHtml(p.id)}" class="fin-val cost">${fmtMoney(ps.pCost)}</span>
+            </div>
+            <div class="fin-col">
+              <span class="fin-lbl profit">PROFIT</span>
+              <span id="sub-profit-${escapeHtml(p.id)}" class="fin-val profit">${fmtMoney(ps.pProfit)}</span>
+            </div>
+            <div class="fin-col">
+              <span class="fin-lbl sales">SALES</span>
+              <span id="sub-sales-${escapeHtml(p.id)}" class="fin-val sales">${fmtMoney(ps.pSales)}</span>
+            </div>
           </div>
         </div>
-
-        ${isCommentOpen ? `
-          <div class="comment-drawer">
-            <div class="comment-toolbar">
-              <span id="stt-${escapeHtml(p.id)}" class="stt-status">Note / reason for <strong style="color:var(--teal);">${escapeHtml(p.tag)}</strong></span>
-              <button type="button" class="btn btn-mic" onclick="toggleVoice('c-prod-${escapeHtml(p.id)}', 'stt-${escapeHtml(p.id)}', this)">🎙️ Voice</button>
-            </div>
-            <textarea id="c-prod-${escapeHtml(p.id)}" placeholder="Notes or rejection reason for ${escapeHtml(p.tag)}...">${escapeHtml(p.comment || "")}</textarea>
-          </div>
-        ` : ""}
       </div>
     `;
   }).join("");
 
-  const hasOverall = Boolean(activeSession.overallComment && activeSession.overallComment.trim());
   const addressDisplay = activeSession.projectAddress || "N/A";
   const dueDateDisplay = activeSession.dueDate || "N/A";
   const designerDisplay = activeSession.designerName || "N/A";
   const scopeDisplay = activeSession.scopeNotes || "N/A";
   const addendumDisplay = activeSession.addendumRevisionNotes || "N/A";
-  const gcSummaryText = parseGcList(activeSession.gcName).join(", ") || "UNASSIGNED";
 
   root.innerHTML = `
-    <div class="overview-card ${overviewExpanded ? "" : "collapsed-floating"}">
-      <div class="overview-header-row" onclick="toggleOverviewSection()">
+    <div class="overview-card">
+      <div class="overview-header-row">
         <span class="overview-eyebrow">Project Overview</span>
-        <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
-          <button type="button"
-                  class="btn btn-comment-toggle ${hasOverall || overallCommentOpen ? "has-note" : ""}"
-                  onclick="toggleOverallComment(event)">
-            💬 Note${hasOverall ? " •" : ""}
-          </button>
-          ${statusBadge(activeSession.status)}
-          <span class="btn btn-ghost" style="padding:2px 6px; font-size:10px;">
-            ${overviewExpanded ? "▴" : "▾"}
-          </span>
-        </div>
+        ${statusBadge(activeSession.status)}
       </div>
 
-      ${overviewExpanded ? `
-        <h1 class="overview-title">${escapeHtml(activeSession.projectName)}</h1>
+      <h1 class="overview-title">${escapeHtml(activeSession.projectName)}</h1>
 
-        <div class="overview-details-grid">
-          <div class="overview-field-box">
-            <div class="overview-field-label">Project Address</div>
-            <div class="overview-field-val">${escapeHtml(addressDisplay)}</div>
-          </div>
+      <div class="overview-lines">
+        <p class="overview-line"><span class="overview-line-label">Address:</span> ${escapeHtml(addressDisplay)}</p>
+        <p class="overview-line"><span class="overview-line-label">Due Date:</span> ${escapeHtml(dueDateDisplay)}</p>
+        <p class="overview-line"><span class="overview-line-label">Designer:</span> ${escapeHtml(designerDisplay)}</p>
+        <p class="overview-line"><span class="overview-line-label">GCs:</span> <span class="gc-chips-wrap">${renderGcChipsHtml(activeSession.gcName)}</span></p>
+        <p class="overview-line"><span class="overview-line-label">Scope Notes:</span> ${escapeHtml(scopeDisplay)}</p>
+        <p class="overview-line"><span class="overview-line-label">Addendum Notes:</span> ${escapeHtml(addendumDisplay)}</p>
+      </div>
+    </div>
 
-          <div class="overview-field-box">
-            <div class="overview-field-label">Due Date &amp; Designer</div>
-            <div class="overview-field-val">Due: <strong>${escapeHtml(dueDateDisplay)}</strong> &nbsp;|&nbsp; Designer: <strong>${escapeHtml(designerDisplay)}</strong></div>
-          </div>
-
-          <div class="overview-field-box full-span">
-            <div class="overview-field-label">General Contractors (GCs)</div>
-            <div class="gc-chips-wrap">${renderGcChipsHtml(activeSession.gcName)}</div>
-          </div>
-
-          <div class="overview-field-box full-span">
-            <div class="overview-field-label">Scope Notes</div>
-            <div class="overview-field-val">${escapeHtml(scopeDisplay)}</div>
-          </div>
-
-          <div class="overview-field-box full-span">
-            <div class="overview-field-label">Addendum Notes</div>
-            <div class="overview-field-val">${escapeHtml(addendumDisplay)}</div>
-          </div>
+    <div class="margin-totals-card">
+      <div class="margin-bar">
+        <div style="min-width:0;">
+          <div style="font-weight:700; font-size:13px; color:var(--text);">Margin % Preview</div>
+          <div class="sub">Use − / + or type a %</div>
         </div>
+        <div class="margin-stepper">
+          <button type="button" class="margin-step-btn" aria-label="Decrease Margin" onclick="stepMarginInput(-1)">−</button>
+          <input id="marginInput" class="margin-input" type="number" min="0" max="99" step="0.5"
+                 value="${escapeHtml(calc.marginPct)}" oninput="updateDashboardMath()" />
+          <button type="button" class="margin-step-btn" aria-label="Increase Margin" onclick="stepMarginInput(1)">+</button>
+        </div>
+      </div>
+      <div class="margin-disclaimer">
+        Note: Any changes made to Margin % here are strictly for reviewing and value-engineering the quoted totals—they are NOT applied to the underlying costing.
+      </div>
 
-        <div class="margin-bar">
-          <div style="min-width:0;">
-            <div style="font-weight:700; font-size:11px; color:var(--text);">Margin %</div>
-            <div class="sub">Adjust to preview Profit &amp; Sales</div>
-          </div>
-          <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
-            <input id="marginInput" class="margin-input" type="number" min="0" max="99" step="0.5"
-                   value="${escapeHtml(calc.marginPct)}" oninput="updateDashboardMath()" />
-            <span class="sub" style="font-weight:700; color:var(--blue-soft);">%</span>
-          </div>
+      <div class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-label">Total Cost</div>
+          <div id="dashCost" class="kpi-val">${fmtMoney(calc.totalCost)}</div>
         </div>
-
-        <div class="kpi-grid">
-          <div class="kpi-box">
-            <div class="kpi-label">Total Cost</div>
-            <div id="dashCost" class="kpi-val">${fmtMoney(calc.totalCost)}</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-label">Profit ($)</div>
-            <div id="dashProfit" class="kpi-val" style="color:#86f0dc;">${fmtMoney(calc.totalProfit)}</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-label">Sales Total</div>
-            <div id="dashSales" class="kpi-val" style="color:var(--gold);">${fmtMoney(calc.totalSales)}</div>
-          </div>
-          <div class="kpi-box">
-            <div class="kpi-label">Products</div>
-            <div class="kpi-val" style="color:var(--blue-soft);">${(activeSession.products || []).length}</div>
-          </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Profit ($)</div>
+          <div id="dashProfit" class="kpi-val" style="color:#86f0dc;">${fmtMoney(calc.totalProfit)}</div>
         </div>
-      ` : `
-        <div class="collapsed-summary-bar" onclick="toggleOverviewSection()">
-          <div class="collapsed-summary-fields">
-            <span class="collapsed-field" style="font-weight:700; color:var(--teal);">${escapeHtml(activeSession.projectName)}</span>
-            <span class="collapsed-field"><strong>Address:</strong> ${escapeHtml(addressDisplay)}</span>
-            <span class="collapsed-field"><strong>GCs:</strong> ${escapeHtml(gcSummaryText)}</span>
-            <span class="collapsed-field"><strong>Designer:</strong> ${escapeHtml(designerDisplay)}</span>
-            <span class="collapsed-field"><strong>Due:</strong> ${escapeHtml(dueDateDisplay)}</span>
-            <span class="collapsed-field"><strong>Sales:</strong> <span style="color:var(--gold); font-weight:700;">${fmtMoney(calc.totalSales)}</span></span>
-          </div>
+        <div class="kpi-box">
+          <div class="kpi-label">Sales Total</div>
+          <div id="dashSales" class="kpi-val" style="color:var(--gold);">${fmtMoney(calc.totalSales)}</div>
         </div>
-      `}
-
-      ${overallCommentOpen ? `
-        <div class="comment-drawer">
-          <div class="comment-toolbar">
-            <span id="stt-overall" class="stt-status">Overall note / rejection reason</span>
-            <button type="button" class="btn btn-mic" onclick="toggleVoice('c-overall', 'stt-overall', this)">🎙️ Voice</button>
-          </div>
-          <textarea id="c-overall" placeholder="Overall review notes or rejection reason...">${escapeHtml(activeSession.overallComment || "")}</textarea>
+        <div class="kpi-box">
+          <div class="kpi-label">Products</div>
+          <div class="kpi-val" style="color:var(--blue-soft);">${(activeSession.products || []).length}</div>
         </div>
-      ` : ""}
+      </div>
     </div>
 
     <div class="section-strip">
@@ -760,10 +662,34 @@ async function renderReview(reviewId, reloadFromServer = true) {
   `;
 }
 
+function openApproveModal() {
+  if (!activeSession) return;
+  const modal = document.getElementById("approveModal");
+  const input = document.getElementById("approveNotesInput");
+  const statusEl = document.getElementById("stt-approve");
+  if (input) input.value = activeSession.overallComment || "";
+  if (statusEl) statusEl.textContent = "Approval notes (optional)";
+  if (modal) modal.classList.add("open");
+}
+
+function closeApproveModal() {
+  stopVoice();
+  const modal = document.getElementById("approveModal");
+  if (modal) modal.classList.remove("open");
+}
+
+async function confirmApproveSubmission() {
+  const input = document.getElementById("approveNotesInput");
+  if (activeSession && input) {
+    activeSession.overallComment = input.value;
+  }
+  closeApproveModal();
+  await submitReview("approved");
+}
+
 async function submitReview(newStatus) {
   if (!activeSession) return;
   stopVoice();
-  syncDraftComments();
 
   const marginInput = document.getElementById("marginInput");
   if (marginInput) {
@@ -772,16 +698,6 @@ async function submitReview(newStatus) {
 
   activeSession.status = newStatus;
   activeSession.reviewedAt = new Date().toISOString();
-
-  if (activeSession.overallComment && activeSession.overallComment.trim()) {
-    overallCommentOpen = true;
-  }
-  (activeSession.products || []).forEach(p => {
-    if (p.comment && p.comment.trim()) {
-      openCommentIds.add(p.id);
-      expandedProductIds.add(p.id);
-    }
-  });
 
   try {
     await postReviewSubmission(activeSession);
@@ -838,7 +754,6 @@ function toggleVoice(textareaId, statusId, btnEl) {
     const text = e.results?.[0]?.[0]?.transcript?.trim();
     if (text && ta) {
       ta.value = ta.value ? `${ta.value} ${text}` : text;
-      syncDraftComments();
       if (statusEl) statusEl.textContent = "Inserted — edit text if needed.";
     }
   };
@@ -854,6 +769,7 @@ function toggleVoice(textareaId, statusId, btnEl) {
 
 async function render() {
   stopVoice();
+  closeApproveModal();
   const hash = (location.hash || "#/queue").replace(/^#/, "");
   const parts = hash.split("/").filter(Boolean);
   if (parts[0] === "review" && parts[1]) {
