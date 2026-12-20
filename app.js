@@ -12,25 +12,9 @@ function syncStickyMarginState() {
 
 function syncMobileTopbarVisibility() {
   const topbar = document.querySelector(".topbar");
-  const overview = document.querySelector(".overview-card");
   const totals = document.getElementById("marginTotalsCard");
-  if (!topbar) return;
-
-  const isMobile = window.innerWidth <= 640;
-  const hash = location.hash || "#/queue";
-  const inDetailView = hash.startsWith("#/review/") || hash.startsWith("#/revise/");
-  if (!isMobile || !inDetailView || !overview) {
-    topbar.classList.remove("topbar--hidden-mobile");
-    if (totals) totals.style.top = "";
-    return;
-  }
-
-  const pastOverview = overview.getBoundingClientRect().bottom < 0;
-  topbar.classList.toggle("topbar--hidden-mobile", pastOverview);
-  if (totals) {
-    const topbarBottom = Math.round(topbar.getBoundingClientRect().bottom);
-    totals.style.top = pastOverview ? "8px" : `${Math.max(8, topbarBottom + 6)}px`;
-  }
+  if (topbar) topbar.classList.remove("topbar--hidden-mobile");
+  if (totals) totals.style.top = "";
 }
 
 function showToast(msg, isError = false) {

@@ -68,18 +68,8 @@ html, body {
   border-radius: var(--radius);
   padding: 8px 10px;
   margin-bottom: 10px;
-  position: sticky;
-  top: 6px;
+  position: static;
   z-index: 40;
-}
-
-@media (max-width: 640px) {
-  .topbar.topbar--hidden-mobile {
-    transform: translateY(-120%);
-    opacity: 0;
-    pointer-events: none;
-    transition: transform 0.18s ease, opacity 0.18s ease;
-  }
 }
 
 .nav-home-btn {
@@ -283,10 +273,10 @@ html, body {
 .margin-totals-card {
   position: -webkit-sticky;
   position: sticky;
-  top: 56px;
+  top: 6px;
   z-index: 35;
-  background: #484e5e;
-  border: 1px solid #7c879e;
+  background: #5b6478;
+  border: 1px solid #9aa7c2;
   border-radius: var(--radius);
   padding: 6px 8px;
   margin-bottom: 10px;
@@ -302,8 +292,8 @@ html, body {
 }
 
 .margin-totals-card .margin-bar {
-  background: #353a46;
-  border-color: #636d82;
+  background: #434a59;
+  border-color: #7e8ba6;
   padding: 4px 8px;
   gap: 8px;
   flex-wrap: nowrap;
@@ -325,7 +315,7 @@ html, body {
   font-size: 13px;
   padding: 2px 5px;
   background: #232730;
-  border-color: #636d82;
+  border-color: #7e8ba6;
 }
 
 .margin-totals-card .kpi-grid {
@@ -341,8 +331,8 @@ html, body {
 }
 
 .margin-totals-card .kpi-box {
-  background: #353a46;
-  border-color: #636d82;
+  background: #434a59;
+  border-color: #7e8ba6;
   padding: 4px 7px;
   display: flex;
   align-items: baseline;
