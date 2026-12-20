@@ -121,6 +121,38 @@ export default {
         return json({ ok: true, reviewId, productCount: doc.products.length, doc });
       }
 
+      // 3b. Save last revision draft snapshot: POST /api/review/draft
+      if (request.method === "POST" && url.pathname === "/api/review/draft") {
+        const record = await request.json();
+        const reviewId = String(record?.reviewId || "").trim();
+        if (!reviewId) return json({ ok: false, error: "reviewId required" }, 400);
+
+        const normalizedRecord = {
+          ...record,
+          reviewId,
+          savedAt: record.savedAt || new Date().toISOString()
+        };
+
+        await env.REVIEW_STORE.put(`revise:draft:${reviewId}`, JSON.stringify(normalizedRecord));
+        return json({ ok: true, reviewId, savedAt: normalizedRecord.savedAt });
+      }
+
+      // 3c. Fetch revision history + last draft backup: GET /api/review/revisions?reviewId=<reviewId>
+      if (request.method === "GET" && url.pathname === "/api/review/revisions") {
+        const reviewId = String(url.searchParams.get("reviewId") || url.searchParams.get("id") || "").trim();
+        if (!reviewId) return json({ ok: false, error: "reviewId required" }, 400);
+
+        const lastDraft = await env.REVIEW_STORE.get(`revise:draft:${reviewId}`, "json");
+        const kvEntries = await env.REVIEW_STORE.get(`revise:history:${reviewId}`, "json");
+        const reviewDoc = await env.REVIEW_STORE.get(`review:${reviewId}`, "json");
+
+        const entries = Array.isArray(kvEntries) && kvEntries.length
+          ? kvEntries
+          : (Array.isArray(reviewDoc?.revisionHistory) ? reviewDoc.revisionHistory : []);
+
+        return json({ ok: true, reviewId, lastDraft: lastDraft || null, entries });
+      }
+
       // 4. Manager submits approval, rejection, or revision payload: POST /api/review/submit
       if (request.method === "POST" && url.pathname === "/api/review/submit") {
         const body = await request.json();
@@ -150,12 +182,26 @@ export default {
           };
 
           const entry = {
+            revisionId: `rev-${Date.now()}`,
             revisionNumber: revisionCount,
+            reviewId,
+            projectId: body.projectId || existing?.projectId || "",
+            projectName: body.projectName || existing?.projectName || "Untitled Project",
+            marginPercent: Number(body.marginPercent ?? existing?.marginPercent ?? 18),
             submittedAt: reviewedAt,
+            status: "SUBMITTED",
+            notes: String(body.revisionNotes || body.overallComment || "").trim(),
             summary: revisionSummary,
-            revisedProducts: Array.isArray(body.revisedProducts) ? body.revisedProducts : []
+            revisedProducts: Array.isArray(body.revisedProducts) ? body.revisedProducts : [],
+            products: Array.isArray(body.revisedProducts) ? body.revisedProducts : []
           };
           revisionHistory = [entry, ...prevHistory].slice(0, 20);
+
+          const historyKey = `revise:history:${reviewId}`;
+          const existingReviseHistory = await env.REVIEW_STORE.get(historyKey, "json");
+          const prevReviseHistory = Array.isArray(existingReviseHistory) ? existingReviseHistory : [];
+          const nextReviseHistory = [entry, ...prevReviseHistory.filter(x => x?.revisionId !== entry.revisionId)].slice(0, 50);
+          await env.REVIEW_STORE.put(historyKey, JSON.stringify(nextReviseHistory));
         }
 
         const updated = {

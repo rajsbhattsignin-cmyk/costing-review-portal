@@ -6,6 +6,19 @@ function reviseRound2(n) {
   return Math.round((Number(n) || 0) * 100) / 100;
 }
 
+function formatReviseOrderQtyDisplay(product) {
+  const unit = String(product?.unit || "EA").trim() || "EA";
+  const orderQty = Number(product?.orderQty) || 0;
+  const moq = Number(product?.moqBoxMultiple) || 0;
+  const orderText = `${orderQty} ${unit}`;
+
+  if (moq > 0) {
+    const boxes = Math.max(1, Math.ceil((orderQty - 1e-9) / moq));
+    return `${orderText} (${boxes} ${boxes === 1 ? "box" : "boxes"})`;
+  }
+  return orderText;
+}
+
 function recalcReviseProductMetrics(product) {
   const netArea = Math.max(0, Number(product.netArea) || 0);
   const wasteRatio = Math.min(0.99, Math.max(0, Number(product.wasteRatio) || 0));
@@ -144,9 +157,107 @@ function buildRevisionDiffSummary(baseline, revisedProducts, notes) {
   };
 }
 
+function getReviseDraftStorageKey(reviewId) {
+  return `revise_last_draft:${String(reviewId || "")}`;
+}
+
+function getReviseHistoryStorageKey(reviewId) {
+  return `revise_history:${String(reviewId || "")}`;
+}
+
+function readLocalJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLocalJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {}
+}
+
+function loadLastSavedRevisionDraft(reviewId) {
+  return readLocalJson(getReviseDraftStorageKey(reviewId), null);
+}
+
+function loadRevisionHistoryLocal(reviewId) {
+  const list = readLocalJson(getReviseHistoryStorageKey(reviewId), []);
+  return Array.isArray(list) ? list : [];
+}
+
+function appendRevisionHistoryLocal(reviewId, entry) {
+  const existing = loadRevisionHistoryLocal(reviewId);
+  const next = [entry, ...existing.filter(x => x.revisionId !== entry.revisionId)].slice(0, 50);
+  writeLocalJson(getReviseHistoryStorageKey(reviewId), next);
+  return next;
+}
+
+async function saveLastRevisionDraft(session, baselineSession, draftSession, notes) {
+  const savedAt = new Date().toISOString();
+  const summary = buildRevisionDiffSummary(baselineSession, draftSession.products, notes);
+  const record = {
+    reviewId: session.reviewId,
+    projectId: session.projectId,
+    projectName: session.projectName,
+    marginPercent: draftSession.marginPercent,
+    savedAt,
+    notes: String(notes || "").trim(),
+    summary,
+    products: cloneReviseSession(draftSession).products
+  };
+
+  writeLocalJson(getReviseDraftStorageKey(session.reviewId), record);
+
+  try {
+    await fetch(`${RELAY_BASE_URL}/api/review/draft`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(record)
+    });
+  } catch {}
+
+  return record;
+}
+
+async function fetchRevisionHistory(reviewId) {
+  const localHistory = loadRevisionHistoryLocal(reviewId);
+  const localLastDraft = loadLastSavedRevisionDraft(reviewId);
+
+  try {
+    const res = await fetch(`${RELAY_BASE_URL}/api/review/revisions?reviewId=${encodeURIComponent(reviewId)}`);
+    if (res.ok) {
+      const data = await res.json();
+      const serverEntries = Array.isArray(data?.entries) ? data.entries : [];
+      const mergedMap = new Map();
+      [...serverEntries, ...localHistory].forEach(entry => {
+        if (entry && entry.revisionId) mergedMap.set(entry.revisionId, entry);
+      });
+      const merged = Array.from(mergedMap.values()).sort(
+        (a, b) => new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0)
+      );
+      writeLocalJson(getReviseHistoryStorageKey(reviewId), merged);
+      const lastDraft = data?.lastDraft || localLastDraft;
+      if (data?.lastDraft) {
+        writeLocalJson(getReviseDraftStorageKey(reviewId), data.lastDraft);
+      }
+      return { entries: merged, lastDraft };
+    }
+  } catch {}
+
+  return { entries: localHistory, lastDraft: localLastDraft };
+}
+
 async function postRevisionSubmission(session, baselineSession, revisedProducts, revisionNotes) {
   const reviewedAt = new Date().toISOString();
+  const revisionId = `rev-${Date.now()}`;
   const revisionSummary = buildRevisionDiffSummary(baselineSession, revisedProducts, revisionNotes);
+  const clonedProducts = cloneReviseSession({ ...session, products: revisedProducts }).products;
 
   const payload = {
     reviewId: session.reviewId,
@@ -158,7 +269,7 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
     overallComment: String(revisionNotes || "").trim(),
     revisionNotes: String(revisionNotes || "").trim(),
     revisionSummary,
-    revisedProducts,
+    revisedProducts: clonedProducts,
     reviewSignal: {
       reviewId: session.reviewId,
       projectId: session.projectId,
@@ -170,6 +281,21 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
       notifyTarget: "notification_panel"
     }
   };
+
+  const historyEntry = {
+    revisionId,
+    reviewId: session.reviewId,
+    projectId: session.projectId,
+    projectName: session.projectName,
+    marginPercent: session.marginPercent,
+    submittedAt: reviewedAt,
+    status: "SUBMITTED",
+    notes: String(revisionNotes || "").trim(),
+    summary: revisionSummary,
+    products: clonedProducts
+  };
+
+  appendRevisionHistoryLocal(session.reviewId, historyEntry);
 
   const res = await fetch(`${RELAY_BASE_URL}/api/review/submit`, {
     method: "POST",

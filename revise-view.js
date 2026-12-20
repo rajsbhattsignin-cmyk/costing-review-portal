@@ -1,6 +1,9 @@
 let reviseBaseline = null;
 let reviseDraftSession = null;
 let reviseActiveEditKey = null;
+let reviseHistoryEntries = [];
+let reviseLastSavedDraft = null;
+let revisePreviewSnapshot = null;
 
 function openReviseView() {
   if (!activeSession) return;
@@ -26,6 +29,7 @@ function toggleAllReviseAccordions() {
 }
 
 function stepReviseMarginInput(delta) {
+  if (revisePreviewSnapshot) return;
   const input = document.getElementById("marginInput");
   if (!input || !reviseDraftSession) return;
   const current = Number(input.value) || 0;
@@ -36,6 +40,7 @@ function stepReviseMarginInput(delta) {
 }
 
 function updateReviseMarginFromInput() {
+  if (revisePreviewSnapshot) return;
   const input = document.getElementById("marginInput");
   if (!input || !reviseDraftSession) return;
   reviseDraftSession.marginPercent = Math.min(99, Math.max(0, Number(input.value) || 0));
@@ -43,6 +48,10 @@ function updateReviseMarginFromInput() {
 }
 
 function renderReviseSlot(key, displayHtml, value, inputType = "number", step = "0.01", extraClass = "") {
+  if (revisePreviewSnapshot) {
+    return `<span class="${extraClass}">${displayHtml}</span>`;
+  }
+
   if (reviseActiveEditKey === key) {
     return `
       <input
@@ -70,6 +79,7 @@ function renderReviseSlot(key, displayHtml, value, inputType = "number", step = 
 }
 
 function startReviseEditor(key) {
+  if (revisePreviewSnapshot) return;
   reviseActiveEditKey = key;
   paintReviseView(true);
 }
@@ -88,7 +98,7 @@ function handleReviseEditorKey(event, key) {
 function commitReviseEditor(key, rawValue) {
   if (reviseActiveEditKey !== key) return;
   reviseActiveEditKey = null;
-  if (!reviseDraftSession) return;
+  if (!reviseDraftSession || revisePreviewSnapshot) return;
 
   const parts = key.split(":");
 
@@ -128,7 +138,78 @@ function commitReviseEditor(key, rawValue) {
   paintReviseView(false);
 }
 
-function buildReviseHtml(session, calc, expandedIds, diff) {
+function formatRevisionTimestamp(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  return d.toLocaleString();
+}
+
+function openLastRevisionPreview() {
+  if (!reviseLastSavedDraft) {
+    showToast("No saved revision draft yet.", true);
+    return;
+  }
+  revisePreviewSnapshot = {
+    source: "LAST SAVED REVISION",
+    timestamp: reviseLastSavedDraft.savedAt,
+    marginPercent: reviseLastSavedDraft.marginPercent ?? reviseDraftSession.marginPercent,
+    notes: reviseLastSavedDraft.notes || "",
+    products: cloneReviseSession({
+      ...reviseDraftSession,
+      products: reviseLastSavedDraft.products || []
+    }).products
+  };
+  reviseActiveEditKey = null;
+  paintReviseView(false);
+}
+
+function openHistoryRevisionPreview(revisionId) {
+  const entry = reviseHistoryEntries.find(x => x.revisionId === revisionId);
+  if (!entry) return;
+  revisePreviewSnapshot = {
+    source: `SUBMITTED (${entry.revisionId})`,
+    timestamp: entry.submittedAt,
+    marginPercent: entry.marginPercent ?? reviseDraftSession.marginPercent,
+    notes: entry.notes || "",
+    products: cloneReviseSession({
+      ...reviseDraftSession,
+      products: entry.products || []
+    }).products
+  };
+  reviseActiveEditKey = null;
+  paintReviseView(false);
+}
+
+function closeRevisionPreview() {
+  revisePreviewSnapshot = null;
+  paintReviseView(false);
+}
+
+function loadPreviewIntoDraft() {
+  if (!revisePreviewSnapshot || !reviseDraftSession) return;
+  reviseDraftSession.marginPercent = revisePreviewSnapshot.marginPercent;
+  reviseDraftSession.products = cloneReviseSession({
+    ...reviseDraftSession,
+    products: revisePreviewSnapshot.products || []
+  }).products;
+  const notesEl = document.getElementById("reviseNotesInput");
+  if (notesEl) notesEl.value = revisePreviewSnapshot.notes || "";
+  revisePreviewSnapshot = null;
+  reviseActiveEditKey = null;
+  showToast("Loaded snapshot into editable draft.");
+  paintReviseView(false);
+}
+
+async function saveReviseDraftAction() {
+  if (!activeSession || !reviseBaseline || !reviseDraftSession) return;
+  const notes = document.getElementById("reviseNotesInput")?.value || "";
+  reviseLastSavedDraft = await saveLastRevisionDraft(activeSession, reviseBaseline, reviseDraftSession, notes);
+  showToast("Saved last revision snapshot (local + backup).");
+  paintReviseView(false);
+}
+
+function buildReviseHtml(session, calc, expandedIds, diff, isPreview) {
   const gcChips = parseGcList(session.gcName);
   const gcChipsHtml = gcChips.length
     ? gcChips.map(g => `<span class="gc-chip">${escapeHtml(g)}</span>`).join("")
@@ -140,10 +221,27 @@ function buildReviseHtml(session, calc, expandedIds, diff) {
     statusLower === "rejected" ? "badge-rejected" :
     statusLower === "revised" ? "badge-revised" : "badge-pending";
 
+  const previewBannerHtml = isPreview ? `
+    <div class="overview-card" style="border-color:var(--gold); background:#2d2a20;">
+      <div class="overview-header-row">
+        <span class="overview-eyebrow" style="color:var(--gold);">Read-Only Preview — ${escapeHtml(revisePreviewSnapshot.source)} · ${escapeHtml(formatRevisionTimestamp(revisePreviewSnapshot.timestamp))}</span>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-revise" onclick="loadPreviewIntoDraft()">Load into Draft</button>
+          <button type="button" class="btn btn-ghost" onclick="closeRevisionPreview()">Close Preview</button>
+        </div>
+      </div>
+      ${revisePreviewSnapshot.notes ? `<div class="sub" style="margin-top:6px;">Notes: ${escapeHtml(revisePreviewSnapshot.notes)}</div>` : ""}
+    </div>
+  ` : "";
+
   const reviseBannerHtml = `
     <div class="overview-card" style="border-color:var(--blue-soft);">
       <div class="overview-header-row">
         <span class="overview-eyebrow">Revise Mode — Click Waste % or Rate to Edit (Qty Locked)</span>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-ghost" onclick="saveReviseDraftAction()">Save Revision</button>
+          <button type="button" class="btn btn-ghost" onclick="openLastRevisionPreview()" ${reviseLastSavedDraft ? "" : "disabled"}>View Last Revision</button>
+        </div>
       </div>
       <div class="revise-summary-strip">
         <div class="kpi-box"><div class="kpi-label">Edited Items</div><div class="kpi-val">${diff.editedProducts}</div></div>
@@ -151,6 +249,28 @@ function buildReviseHtml(session, calc, expandedIds, diff) {
         <div class="kpi-box"><div class="kpi-label">New Add-Ons</div><div class="kpi-val" style="color:var(--blue-soft);">+${diff.addedAddOns}</div></div>
         <div class="kpi-box"><div class="kpi-label">Cost Delta</div><div class="kpi-val" style="color:var(--gold);">${fmtMoney(diff.costDelta)}</div></div>
       </div>
+    </div>
+  `;
+
+  const historyRowsHtml = reviseHistoryEntries.length
+    ? reviseHistoryEntries.map(entry => `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap;">
+          <div>
+            <div class="item-title">${escapeHtml(formatRevisionTimestamp(entry.submittedAt))} · <span class="badge badge-revised">${escapeHtml(entry.status || "SUBMITTED")}</span></div>
+            <div class="item-sub">${escapeHtml(entry.summary?.headline || "")}${entry.notes ? ` — ${escapeHtml(entry.notes)}` : ""}</div>
+          </div>
+          <button type="button" class="btn btn-ghost" onclick="openHistoryRevisionPreview('${escapeHtml(entry.revisionId)}')">View</button>
+        </div>
+      `).join("")
+    : `<div class="sub" style="padding:6px 2px;">No submitted revisions logged yet.</div>`;
+
+  const historyCardHtml = `
+    <div class="overview-card">
+      <div class="overview-header-row">
+        <span class="overview-eyebrow">Submitted Revision History (${reviseHistoryEntries.length})</span>
+        <span class="sub">${reviseLastSavedDraft ? `Last saved: ${escapeHtml(formatRevisionTimestamp(reviseLastSavedDraft.savedAt))}` : "No saved draft"}</span>
+      </div>
+      <div style="margin-top:6px;">${historyRowsHtml}</div>
     </div>
   `;
 
@@ -186,10 +306,10 @@ function buildReviseHtml(session, calc, expandedIds, diff) {
           <div class="sub">Adjust to preview profit &amp; quoted sales</div>
         </div>
         <div class="margin-stepper">
-          <button type="button" class="margin-step-btn" onclick="stepReviseMarginInput(-1)" aria-label="Decrease margin">−</button>
+          <button type="button" class="margin-step-btn" onclick="stepReviseMarginInput(-1)" aria-label="Decrease margin" ${isPreview ? "disabled" : ""}>−</button>
           <input id="marginInput" class="margin-input" type="number" min="0" max="99" step="0.5"
-                 value="${escapeHtml(calc.marginPct)}" onchange="updateReviseMarginFromInput()" />
-          <button type="button" class="margin-step-btn" onclick="stepReviseMarginInput(1)" aria-label="Increase margin">+</button>
+                 value="${escapeHtml(calc.marginPct)}" onchange="updateReviseMarginFromInput()" ${isPreview ? "disabled" : ""} />
+          <button type="button" class="margin-step-btn" onclick="stepReviseMarginInput(1)" aria-label="Increase margin" ${isPreview ? "disabled" : ""}>+</button>
         </div>
       </div>
       <div class="margin-disclaimer">
@@ -221,6 +341,9 @@ function buildReviseHtml(session, calc, expandedIds, diff) {
     };
     const addOnMap = new Map((ps.addOnLines || []).map(al => [al.id, al]));
     const wastePct = Math.round((Number(p.wasteRatio) || 0) * 10000) / 100;
+    const unit = escapeHtml(p.unit || "EA");
+    const takeoffRounded = Math.round((Number(p.takeoffQty) || 0) * 100) / 100;
+    const orderDisplay = formatRevisionTimestamp ? formatReviseOrderQtyDisplay(p) : `${p.orderQty} ${unit}`;
 
     const descHtml = p.isNew
       ? renderReviseSlot(`prod:${pIdx}:description`, escapeHtml(p.description), p.description, "text")
@@ -236,7 +359,7 @@ function buildReviseHtml(session, calc, expandedIds, diff) {
 
     const rateChipHtml = renderReviseSlot(
       `prod:${pIdx}:supplyUnitCostRate`,
-      `${fmtMoney(p.supplyUnitCostRate)} / ${escapeHtml(p.unit)}`,
+      `${fmtMoney(p.supplyUnitCostRate)} / ${unit}`,
       p.supplyUnitCostRate,
       "number",
       "0.01"
@@ -265,7 +388,7 @@ function buildReviseHtml(session, calc, expandedIds, diff) {
           <td class="num">${fmtMoney(al.cost)}</td>
           <td id="line-profit-${escapeHtml(a.id)}" class="num" style="color:#86f0dc;">${fmtMoney(al.profit)}</td>
           <td id="line-sales-${escapeHtml(a.id)}" class="num" style="color:var(--gold);">${fmtMoney(al.sales)}</td>
-          <td class="num"><button type="button" class="btn btn-reject" onclick="event.stopPropagation(); removeReviseAddOn(${pIdx}, ${aIdx})">✕</button></td>
+          ${isPreview ? "" : `<td class="num"><button type="button" class="btn btn-reject" onclick="event.stopPropagation(); removeReviseAddOn(${pIdx}, ${aIdx})">✕</button></td>`}
         </tr>
       `;
     }).join("");
@@ -279,17 +402,21 @@ function buildReviseHtml(session, calc, expandedIds, diff) {
             ${p.isNew ? `<span class="revise-new-badge">NEW ITEM</span>` : ""}
             <span class="rate-chip">${rateChipHtml}</span>
           </div>
-          <div class="card-actions">
-            <span class="badge ${badgeClass}">${escapeHtml(p.unit)}</span>
-          </div>
+          <div class="card-actions"></div>
         </div>
 
         <div class="product-desc">${descHtml}</div>
 
         <div class="product-metrics-row">
           <div class="qty-stack">
-            <div><span class="qty-lbl">Net:</span> <span class="qty-net-val">${escapeHtml(p.netArea)}</span> · <span class="qty-lbl">Waste:</span> ${wasteHtml}</div>
-            <div><span class="qty-lbl">Takeoff:</span> <span class="qty-takeoff-val">${escapeHtml(p.takeoffQty)}</span> · <span class="qty-lbl">Order:</span> <span class="qty-order-val">${escapeHtml(p.orderQty)}</span></div>
+            <div><span class="qty-lbl">Order Qty:</span> <span class="qty-order-val">${escapeHtml(orderDisplay)}</span></div>
+            <div>
+              <span class="qty-net-val">${escapeHtml(p.netArea)} ${unit} (NET)</span>
+              <span class="qty-lbl"> + </span>
+              ${wasteHtml}<span class="qty-lbl"> Waste</span>
+              <span class="qty-lbl"> = </span>
+              <span class="qty-takeoff-val">${escapeHtml(takeoffRounded)} ${unit} (Takeoff)</span>
+            </div>
           </div>
           <div class="parent-fin-row">
             <div class="fin-col"><span class="fin-lbl cost">Cost</span><span class="fin-val cost">${fmtMoney(ps.parentCost)}</span></div>
@@ -300,9 +427,11 @@ function buildReviseHtml(session, calc, expandedIds, diff) {
 
         ${isExpanded ? `
           <div class="addon-hint">Add-on ledger &amp; line totals</div>
-          <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
-            <button type="button" class="btn btn-ghost" onclick="event.stopPropagation(); addReviseAddOn(${pIdx})">+ Add Add-On</button>
-          </div>
+          ${isPreview ? "" : `
+            <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
+              <button type="button" class="btn btn-ghost" onclick="event.stopPropagation(); addReviseAddOn(${pIdx})">+ Add Add-On</button>
+            </div>
+          `}
           <div class="addon-ledger">
             <table class="quote-table">
               <thead>
@@ -313,10 +442,10 @@ function buildReviseHtml(session, calc, expandedIds, diff) {
                   <th class="num">Cost</th>
                   <th class="num">Profit</th>
                   <th class="num">Sales</th>
-                  <th class="num"></th>
+                  ${isPreview ? "" : `<th class="num"></th>`}
                 </tr>
               </thead>
-              <tbody>${addOnRows || `<tr><td colspan="7" class="sub">No add-ons</td></tr>`}</tbody>
+              <tbody>${addOnRows || `<tr><td colspan="${isPreview ? 6 : 7}" class="sub">No add-ons</td></tr>`}</tbody>
             </table>
           </div>
         ` : ""}
@@ -333,7 +462,7 @@ function buildReviseHtml(session, calc, expandedIds, diff) {
     `;
   }).join("");
 
-  const submitBoxHtml = `
+  const submitBoxHtml = isPreview ? "" : `
     <div class="overview-card" style="margin-top:10px;">
       <label class="overview-line-label" for="reviseNotesInput" style="display:block; margin-bottom:6px;">Revision Notes</label>
       <textarea id="reviseNotesInput" placeholder="Summarize why waste %, rates, or new items changed..."></textarea>
@@ -344,13 +473,15 @@ function buildReviseHtml(session, calc, expandedIds, diff) {
   `;
 
   return `
+    ${previewBannerHtml}
     ${reviseBannerHtml}
+    ${historyCardHtml}
     ${overviewHtml}
     ${marginCardHtml}
     <div class="section-strip">
       <span class="section-title">Line Items (${products.length})</span>
       <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-        <button type="button" class="btn btn-revise" onclick="addReviseProductBlock()">+ Add New Line Item</button>
+        ${isPreview ? "" : `<button type="button" class="btn btn-revise" onclick="addReviseProductBlock()">+ Add New Line Item</button>`}
         <button type="button" class="btn btn-toggle-all ${allExpanded ? "is-expanded" : ""}" onclick="toggleAllReviseAccordions()">
           ${allExpanded ? "▾ Collapse All" : "▸ Expand All"}
         </button>
@@ -368,15 +499,24 @@ function paintReviseView(focusEditor = false) {
   const notesEl = document.getElementById("reviseNotesInput");
   const preservedNotes = notesEl ? notesEl.value : "";
 
-  const calc = computeTotals(reviseDraftSession, reviseDraftSession.marginPercent);
-  const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, preservedNotes);
+  const isPreview = Boolean(revisePreviewSnapshot);
+  const displaySession = isPreview
+    ? {
+        ...reviseDraftSession,
+        marginPercent: revisePreviewSnapshot.marginPercent,
+        products: revisePreviewSnapshot.products
+      }
+    : reviseDraftSession;
 
-  root.innerHTML = buildReviseHtml(reviseDraftSession, calc, expandedProductIds, diff);
+  const calc = computeTotals(displaySession, displaySession.marginPercent);
+  const diff = buildRevisionDiffSummary(reviseBaseline, displaySession.products, preservedNotes);
+
+  root.innerHTML = buildReviseHtml(displaySession, calc, expandedProductIds, diff, isPreview);
 
   const nextNotesEl = document.getElementById("reviseNotesInput");
-  if (nextNotesEl && preservedNotes) nextNotesEl.value = preservedNotes;
+  if (nextNotesEl && preservedNotes && !isPreview) nextNotesEl.value = preservedNotes;
 
-  if (focusEditor) {
+  if (focusEditor && !isPreview) {
     const editor = root.querySelector('[data-revise-editor="1"]');
     if (editor) {
       editor.focus();
@@ -408,6 +548,11 @@ async function renderRevise(reviewId) {
     reviseBaseline = cloneReviseSession(activeSession);
     reviseDraftSession = cloneReviseSession(activeSession);
     reviseActiveEditKey = null;
+    revisePreviewSnapshot = null;
+
+    const historyData = await fetchRevisionHistory(reviewId);
+    reviseHistoryEntries = historyData.entries || [];
+    reviseLastSavedDraft = historyData.lastDraft || null;
 
     expandedProductIds.clear();
     (reviseDraftSession.products || []).forEach(p => expandedProductIds.add(p.id));
@@ -425,6 +570,7 @@ async function renderRevise(reviewId) {
 }
 
 function addReviseAddOn(pIdx) {
+  if (revisePreviewSnapshot) return;
   const prod = reviseDraftSession?.products?.[pIdx];
   if (!prod) return;
   expandedProductIds.add(prod.id);
@@ -448,6 +594,7 @@ function addReviseAddOn(pIdx) {
 }
 
 function removeReviseAddOn(pIdx, aIdx) {
+  if (revisePreviewSnapshot) return;
   const prod = reviseDraftSession?.products?.[pIdx];
   if (!prod || !Array.isArray(prod.addOns)) return;
   prod.addOns.splice(aIdx, 1);
@@ -456,6 +603,7 @@ function removeReviseAddOn(pIdx, aIdx) {
 }
 
 function addReviseProductBlock() {
+  if (revisePreviewSnapshot) return;
   if (!reviseDraftSession) return;
   const n = (reviseDraftSession.products || []).length + 1;
   const id = `rev-prod-${Date.now()}`;
@@ -482,12 +630,16 @@ function addReviseProductBlock() {
 }
 
 async function submitReviseCosting() {
+  if (revisePreviewSnapshot) return;
   if (!activeSession || !reviseBaseline || !reviseDraftSession) return;
   const notes = document.getElementById("reviseNotesInput")?.value || "";
 
   try {
     await postRevisionSubmission(activeSession, reviseBaseline, reviseDraftSession.products, notes);
     activeSession.status = "revised";
+    const historyData = await fetchRevisionHistory(activeSession.reviewId);
+    reviseHistoryEntries = historyData.entries || [];
+    reviseLastSavedDraft = historyData.lastDraft || reviseLastSavedDraft;
     showToast("Revision sent to app notification panel!");
     location.hash = `#/review/${encodeURIComponent(activeSession.reviewId)}`;
   } catch (err) {
