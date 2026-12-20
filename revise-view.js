@@ -308,7 +308,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview) {
         <div class="margin-stepper">
           <button type="button" class="margin-step-btn" onclick="stepReviseMarginInput(-1)" aria-label="Decrease margin" ${isPreview ? "disabled" : ""}>−</button>
           <input id="marginInput" class="margin-input" type="number" min="0" max="99" step="0.5"
-                 value="${escapeHtml(calc.marginPct)}" onchange="updateReviseMarginFromInput()" ${isPreview ? "disabled" : ""} />
+                 value="${escapeHtml(calc.marginPct)}" oninput="updateReviseMarginFromInput()" ${isPreview ? "disabled" : ""} />
           <button type="button" class="margin-step-btn" onclick="stepReviseMarginInput(1)" aria-label="Increase margin" ${isPreview ? "disabled" : ""}>+</button>
         </div>
       </div>
@@ -632,6 +632,12 @@ function addReviseProductBlock() {
 async function submitReviseCosting() {
   if (revisePreviewSnapshot) return;
   if (!activeSession || !reviseBaseline || !reviseDraftSession) return;
+  const marginInput = document.getElementById("marginInput");
+  if (marginInput && marginInput.value !== "") {
+    const syncedMargin = Math.min(99, Math.max(0, Number(marginInput.value) || 0));
+    reviseDraftSession.marginPercent = syncedMargin;
+    activeSession.marginPercent = syncedMargin;
+  }
   const notes = document.getElementById("reviseNotesInput")?.value || "";
 
   try {
