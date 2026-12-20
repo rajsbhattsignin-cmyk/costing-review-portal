@@ -44,6 +44,13 @@ export default {
         const updatedAt = review.updatedAt || new Date().toISOString();
         const reviewedAt = review.reviewedAt || "";
         const revisionCount = Number(review.revisionCount || 0) || 0;
+        const revSummary = review.revisionSummary && typeof review.revisionSummary === "object"
+          ? review.revisionSummary
+          : null;
+        const latestHistory = Array.isArray(review.revisionHistory) && review.revisionHistory.length
+          ? review.revisionHistory[0]
+          : null;
+        const revisedProducts = Array.isArray(review.revisedProducts) ? review.revisedProducts : [];
 
         const summary = {
           reviewId: review.reviewId,
@@ -52,7 +59,14 @@ export default {
           status,
           signalType: status,
           revisionCount,
-          revisionHeadline: review.revisionSummary?.headline || "",
+          revisionHeadline: revSummary?.headline || "",
+          editedProducts: Number(revSummary?.editedProducts ?? 0) || 0,
+          addedProducts: Number(revSummary?.addedProducts ?? 0) || 0,
+          addedAddOns: Number(revSummary?.addedAddOns ?? 0) || 0,
+          costDelta: Number(revSummary?.costDelta ?? 0) || 0,
+          salesPreviewDelta: Number(revSummary?.salesPreviewDelta ?? 0) || 0,
+          latestRevisionId: latestHistory?.revisionId || "",
+          hasRevisedPayload: revisedProducts.length > 0 || Boolean(review.costingSession),
           sentAt: review.sentAt || "",
           reviewedAt,
           updatedAt,
@@ -79,6 +93,33 @@ export default {
         const doc = await env.REVIEW_STORE.get(`review:${id}`, "json");
         if (!doc) return json({ error: "Review not found" }, 404);
         return json(doc);
+      }
+
+      // 2b. Fetch revision/session payload for WPF Apply Revision: GET /api/review/payload?id=<reviewId>
+      if (request.method === "GET" && url.pathname === "/api/review/payload") {
+        const id = (url.searchParams.get("id") || url.searchParams.get("reviewId") || "").trim();
+        if (!id) return json({ error: "Missing id query parameter" }, 400);
+        const doc = await env.REVIEW_STORE.get(`review:${id}`, "json");
+        if (!doc) return json({ error: "Review not found" }, 404);
+
+        const history = Array.isArray(doc.revisionHistory) ? doc.revisionHistory : [];
+        const latest = history[0] || null;
+        const revisedProducts = Array.isArray(doc.revisedProducts) && doc.revisedProducts.length
+          ? doc.revisedProducts
+          : (Array.isArray(latest?.revisedProducts) ? latest.revisedProducts : []);
+
+        return json({
+          ok: true,
+          reviewId: doc.reviewId,
+          status: doc.status,
+          marginPercent: doc.marginPercent,
+          revisionCount: doc.revisionCount || 0,
+          revisionSummary: doc.revisionSummary || null,
+          latestRevisionId: latest?.revisionId || "",
+          revisedProducts,
+          costingSession: doc.costingSession || latest?.costingSession || null,
+          updatedAt: doc.updatedAt || ""
+        });
       }
 
       // 3. WPF pushes/refreshes a costing review package: PUT /api/review
@@ -111,6 +152,8 @@ export default {
           revisionCount: Number(existing?.revisionCount || 0) || 0,
           revisionSummary: existing?.revisionSummary || null,
           revisionHistory: Array.isArray(existing?.revisionHistory) ? existing.revisionHistory : [],
+          revisedProducts: Array.isArray(existing?.revisedProducts) ? existing.revisedProducts : [],
+          costingSession: body.costingSession ?? existing?.costingSession ?? null,
           hasUnreadForWpf: false,
           products: rawProducts
         };
@@ -121,10 +164,10 @@ export default {
         return json({ ok: true, reviewId, productCount: doc.products.length, doc });
       }
 
-      // 3b. Save last revision draft snapshot: POST /api/review/draft
-      if (request.method === "POST" && url.pathname === "/api/review/draft") {
+      // 3b. Save last revision draft snapshot: POST /api/review/draft (and /draft alias)
+      if (request.method === "POST" && (url.pathname === "/api/review/draft" || url.pathname === "/draft")) {
         const record = await request.json();
-        const reviewId = String(record?.reviewId || "").trim();
+        const reviewId = String(record?.reviewId || url.searchParams.get("reviewId") || url.searchParams.get("id") || "").trim();
         if (!reviewId) return json({ ok: false, error: "reviewId required" }, 400);
 
         const normalizedRecord = {
@@ -137,8 +180,8 @@ export default {
         return json({ ok: true, reviewId, savedAt: normalizedRecord.savedAt });
       }
 
-      // 3c. Fetch revision history + last draft backup: GET /api/review/revisions?reviewId=<reviewId>
-      if (request.method === "GET" && url.pathname === "/api/review/revisions") {
+      // 3c. Fetch revision history + last draft backup: GET /api/review/revisions (and /revisions alias)
+      if (request.method === "GET" && (url.pathname === "/api/review/revisions" || url.pathname === "/revisions")) {
         const reviewId = String(url.searchParams.get("reviewId") || url.searchParams.get("id") || "").trim();
         if (!reviewId) return json({ ok: false, error: "reviewId required" }, 400);
 
@@ -153,10 +196,10 @@ export default {
         return json({ ok: true, reviewId, lastDraft: lastDraft || null, entries });
       }
 
-      // 4. Manager submits approval, rejection, or revision payload: POST /api/review/submit
-      if (request.method === "POST" && url.pathname === "/api/review/submit") {
+      // 4. Manager submits approval, rejection, or revision payload: POST /api/review/submit (and /submit alias)
+      if (request.method === "POST" && (url.pathname === "/api/review/submit" || url.pathname === "/submit")) {
         const body = await request.json();
-        const reviewId = String(body.reviewId || "").trim();
+        const reviewId = String(body.reviewId || url.searchParams.get("reviewId") || url.searchParams.get("id") || "").trim();
         if (!reviewId) return json({ error: "Missing reviewId" }, 400);
 
         const existing = await env.REVIEW_STORE.get(`review:${reviewId}`, "json");
@@ -181,6 +224,10 @@ export default {
             notes: String(body.revisionNotes || body.overallComment || "").trim()
           };
 
+          const revisedProducts = Array.isArray(body.revisedProducts)
+            ? body.revisedProducts
+            : (Array.isArray(body.products) ? body.products : []);
+
           const entry = {
             revisionId: `rev-${Date.now()}`,
             revisionNumber: revisionCount,
@@ -192,8 +239,9 @@ export default {
             status: "SUBMITTED",
             notes: String(body.revisionNotes || body.overallComment || "").trim(),
             summary: revisionSummary,
-            revisedProducts: Array.isArray(body.revisedProducts) ? body.revisedProducts : [],
-            products: Array.isArray(body.revisedProducts) ? body.revisedProducts : []
+            revisedProducts,
+            products: revisedProducts,
+            costingSession: body.costingSession ?? null
           };
           revisionHistory = [entry, ...prevHistory].slice(0, 20);
 
@@ -203,6 +251,12 @@ export default {
           const nextReviseHistory = [entry, ...prevReviseHistory.filter(x => x?.revisionId !== entry.revisionId)].slice(0, 50);
           await env.REVIEW_STORE.put(historyKey, JSON.stringify(nextReviseHistory));
         }
+
+        const resolvedRevisedProducts = status === "revised"
+          ? (Array.isArray(body.revisedProducts)
+            ? body.revisedProducts
+            : (Array.isArray(body.products) ? body.products : (existing?.revisedProducts || [])))
+          : (existing?.revisedProducts || []);
 
         const updated = {
           ...(existing || {}),
@@ -214,9 +268,8 @@ export default {
           revisionCount,
           revisionSummary,
           revisionHistory,
-          revisedProducts: status === "revised"
-            ? (Array.isArray(body.revisedProducts) ? body.revisedProducts : (existing?.revisedProducts || []))
-            : (existing?.revisedProducts || []),
+          revisedProducts: resolvedRevisedProducts,
+          costingSession: body.costingSession ?? existing?.costingSession ?? null,
           // Preserve baseline products on revision so GET /api/review stays backward-compatible
           products: Array.isArray(existing?.products)
             ? existing.products
