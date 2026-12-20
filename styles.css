@@ -467,7 +467,7 @@ html, body {
 
 /* Scanned Product Card */
 .product-card {
-  background: var(--surface-2);
+  background: var(--bg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 10px;
@@ -476,7 +476,7 @@ html, body {
 }
 
 .product-card.expanded {
-  background: var(--surface-3);
+  background: var(--bg);
   border: 3px solid var(--teal);
   box-shadow: 0 0 0 1px rgba(124, 232, 213, 0.35), 0 8px 22px rgba(0, 0, 0, 0.35);
 }
