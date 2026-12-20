@@ -14,6 +14,23 @@ function syncStickyMarginState() {
   card.classList.toggle("is-stuck", isStuck);
 }
 
+function syncMobileTopbarVisibility() {
+  const topbar = document.querySelector(".topbar");
+  const overview = document.querySelector(".overview-card");
+  if (!topbar) return;
+
+  const isMobile = window.innerWidth <= 640;
+  const hash = location.hash || "#/queue";
+  const inDetailView = hash.startsWith("#/review/") || hash.startsWith("#/revise/");
+  if (!isMobile || !inDetailView || !overview) {
+    topbar.classList.remove("topbar--hidden-mobile");
+    return;
+  }
+
+  const pastOverview = overview.getBoundingClientRect().bottom < 0;
+  topbar.classList.toggle("topbar--hidden-mobile", pastOverview);
+}
+
 function showToast(msg, isError = false) {
   const el = document.getElementById("toast");
   if (!el) return;
@@ -118,6 +135,7 @@ async function renderQueue() {
     const done = items.filter(x => x.status !== "pending");
     const visible = currentTab === "pending" ? pending : done;
     root.innerHTML = buildQueueHtml(pending, done, visible, currentTab);
+    requestAnimationFrame(syncMobileTopbarVisibility);
   } catch (err) {
     root.innerHTML = `<div class="empty-state">Could not load queue: ${escapeHtml(err.message)}</div>`;
   }
@@ -157,7 +175,10 @@ async function renderReview(reviewId, reloadFromServer = true) {
 
   const calc = computeTotals(activeSession, activeSession.marginPercent);
   root.innerHTML = buildReviewHtml(activeSession, calc, expandedProductIds);
-  requestAnimationFrame(syncStickyMarginState);
+  requestAnimationFrame(() => {
+    syncStickyMarginState();
+    syncMobileTopbarVisibility();
+  });
 }
 
 function openApproveModal() {
@@ -280,6 +301,8 @@ async function render() {
   const parts = hash.split("/").filter(Boolean);
   if (parts[0] === "review" && parts[1]) {
     await renderReview(decodeURIComponent(parts[1]), true);
+  } else if (parts[0] === "revise" && parts[1]) {
+    await renderRevise(decodeURIComponent(parts[1]));
   } else {
     await renderQueue();
   }
@@ -297,4 +320,6 @@ function handleRouteChange() {
 window.addEventListener("hashchange", handleRouteChange);
 window.addEventListener("load", handleRouteChange);
 window.addEventListener("scroll", syncStickyMarginState, { passive: true });
+window.addEventListener("scroll", syncMobileTopbarVisibility, { passive: true });
 window.addEventListener("resize", syncStickyMarginState, { passive: true });
+window.addEventListener("resize", syncMobileTopbarVisibility, { passive: true });

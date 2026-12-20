@@ -212,6 +212,95 @@ async function postReviewSubmission(session) {
   return await res.json();
 }
 
+function buildRevisionDiffSummary(baseline, revisedProducts, notes) {
+  const baseProducts = Array.isArray(baseline?.products) ? baseline.products : [];
+  const baseById = new Map(baseProducts.map(p => [p.id, p]));
+
+  let editedProducts = 0;
+  let addedProducts = 0;
+  let addedAddOns = 0;
+
+  const baseCalc = computeTotals(baseline || { products: [] }, baseline?.marginPercent ?? 18);
+  const revCalc = computeTotals(
+    { ...(baseline || {}), products: revisedProducts },
+    baseline?.marginPercent ?? 18
+  );
+
+  for (const rp of revisedProducts) {
+    const bp = baseById.get(rp.id);
+    if (!bp) {
+      addedProducts += 1;
+      addedAddOns += (rp.addOns || []).length;
+      continue;
+    }
+
+    const changed =
+      Number(rp.takeoffQty || 0) !== Number(bp.takeoffQty || 0) ||
+      Number(rp.wasteRatio || 0) !== Number(bp.wasteRatio || 0) ||
+      Number(rp.supplyUnitCostRate || 0) !== Number(bp.supplyUnitCostRate || 0);
+
+    if (changed) editedProducts += 1;
+
+    const baseAddOnIds = new Set((bp.addOns || []).map(a => a.id));
+    for (const ra of (rp.addOns || [])) {
+      if (!baseAddOnIds.has(ra.id)) addedAddOns += 1;
+    }
+  }
+
+  const costDelta = Math.round((revCalc.totalCost - baseCalc.totalCost) * 100) / 100;
+  const salesPreviewDelta = Math.round((revCalc.totalSales - baseCalc.totalSales) * 100) / 100;
+  const sign = costDelta >= 0 ? "+" : "-";
+  const headline = `${editedProducts} edited · +${addedProducts} items · +${addedAddOns} add-ons · Δ Cost ${sign}${fmtMoney(Math.abs(costDelta))}`;
+
+  return {
+    headline,
+    editedProducts,
+    addedProducts,
+    addedAddOns,
+    baseCost: baseCalc.totalCost,
+    revisedCost: revCalc.totalCost,
+    costDelta,
+    salesPreviewDelta,
+    notes: String(notes || "").trim()
+  };
+}
+
+async function postRevisionSubmission(session, baselineSession, revisedProducts, revisionNotes) {
+  const reviewedAt = new Date().toISOString();
+  const revisionSummary = buildRevisionDiffSummary(baselineSession, revisedProducts, revisionNotes);
+
+  const payload = {
+    reviewId: session.reviewId,
+    projectId: session.projectId,
+    projectName: session.projectName,
+    marginPercent: session.marginPercent,
+    status: "revised",
+    reviewedAt,
+    overallComment: String(revisionNotes || "").trim(),
+    revisionNotes: String(revisionNotes || "").trim(),
+    revisionSummary,
+    revisedProducts,
+    reviewSignal: {
+      reviewId: session.reviewId,
+      projectId: session.projectId,
+      projectName: session.projectName,
+      decision: "revised",
+      decisionLabel: "REVISED",
+      decidedAt: reviewedAt,
+      headline: revisionSummary.headline,
+      notifyTarget: "notification_panel"
+    }
+  };
+
+  const res = await fetch(`${RELAY_BASE_URL}/api/review/submit`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) throw new Error(`Revision submit failed (${res.status})`);
+  return await res.json();
+}
+
 function lineSales(cost, divisor, isTariff) {
   if (isTariff || divisor <= 0.0001) return Math.round(cost * 100) / 100;
   return Math.round((cost / divisor) * 100) / 100;

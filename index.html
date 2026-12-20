@@ -1,4 +1,3 @@
-<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -45,12 +44,14 @@
   <div id="reviewFooter" class="footer-bar" style="display:none;">
     <div class="footer-inner">
       <button type="button" class="btn btn-reject" onclick="submitReview('rejected')">✕ Reject</button>
+      <button type="button" class="btn btn-revise" onclick="openReviseView()">✎ Request Revision</button>
       <button type="button" class="btn btn-approve" onclick="openApproveModal()">✓ Approve</button>
     </div>
   </div>
 
   <script src="./review-api.js" defer></script>
   <script src="./review-views.js" defer></script>
+  <script src="./revise-view.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>
