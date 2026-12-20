@@ -17,6 +17,35 @@ function syncMobileTopbarVisibility() {
   if (totals) totals.style.top = "";
 }
 
+function syncReviseTopbarActions() {
+  const topbar = document.querySelector(".topbar");
+  if (!topbar) return;
+
+  let slot = document.getElementById("reviseTopbarActions");
+  const hash = location.hash || "#/queue";
+  const inRevise = hash.startsWith("#/revise/");
+
+  if (!inRevise) {
+    if (slot) slot.remove();
+    return;
+  }
+
+  const parts = hash.replace(/^#/, "").split("/").filter(Boolean);
+  const reviewId = decodeURIComponent(parts[1] || activeSession?.reviewId || "");
+
+  if (!slot) {
+    slot = document.createElement("div");
+    slot.id = "reviseTopbarActions";
+    slot.style.display = "flex";
+    slot.style.alignItems = "center";
+    slot.style.gap = "6px";
+    slot.style.flexShrink = "0";
+    topbar.appendChild(slot);
+  }
+
+  slot.innerHTML = `<button type="button" class="btn btn-ghost" onclick="location.hash='#/review/${encodeURIComponent(reviewId)}'">← Back to Review</button>`;
+}
+
 function showToast(msg, isError = false) {
   const el = document.getElementById("toast");
   if (!el) return;
@@ -110,6 +139,7 @@ async function renderQueue() {
   const subtitle = document.getElementById("modeSubtitle");
   if (footer) footer.style.display = "none";
   if (subtitle) subtitle.textContent = "Queue • Tap to open quote";
+  syncReviseTopbarActions();
 
   const root = document.getElementById("viewRoot");
   if (!root) return;
@@ -158,6 +188,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
 
   if (footer) footer.style.display = "block";
   if (subtitle) subtitle.textContent = `← Queue  •  ${activeSession.projectName}`;
+  syncReviseTopbarActions();
 
   const calc = computeTotals(activeSession, activeSession.marginPercent);
   root.innerHTML = buildReviewHtml(activeSession, calc, expandedProductIds);
@@ -283,6 +314,7 @@ function toggleVoice(textareaId, statusId, btnEl) {
 async function render() {
   stopVoice();
   closeApproveModal();
+  syncReviseTopbarActions();
   const hash = (location.hash || "#/queue").replace(/^#/, "");
   const parts = hash.split("/").filter(Boolean);
   if (parts[0] === "review" && parts[1]) {
