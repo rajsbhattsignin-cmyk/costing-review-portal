@@ -13,6 +13,7 @@ function syncStickyMarginState() {
 function syncMobileTopbarVisibility() {
   const topbar = document.querySelector(".topbar");
   const overview = document.querySelector(".overview-card");
+  const totals = document.getElementById("marginTotalsCard");
   if (!topbar) return;
 
   const isMobile = window.innerWidth <= 640;
@@ -20,11 +21,13 @@ function syncMobileTopbarVisibility() {
   const inDetailView = hash.startsWith("#/review/") || hash.startsWith("#/revise/");
   if (!isMobile || !inDetailView || !overview) {
     topbar.classList.remove("topbar--hidden-mobile");
+    if (totals) totals.style.top = "";
     return;
   }
 
   const pastOverview = overview.getBoundingClientRect().bottom < 0;
   topbar.classList.toggle("topbar--hidden-mobile", pastOverview);
+  if (totals) totals.style.top = pastOverview ? "8px" : "56px";
 }
 
 function showToast(msg, isError = false) {
