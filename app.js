@@ -27,7 +27,10 @@ function syncMobileTopbarVisibility() {
 
   const pastOverview = overview.getBoundingClientRect().bottom < 0;
   topbar.classList.toggle("topbar--hidden-mobile", pastOverview);
-  if (totals) totals.style.top = pastOverview ? "8px" : "56px";
+  if (totals) {
+    const topbarBottom = Math.round(topbar.getBoundingClientRect().bottom);
+    totals.style.top = pastOverview ? "8px" : `${Math.max(8, topbarBottom + 6)}px`;
+  }
 }
 
 function showToast(msg, isError = false) {
