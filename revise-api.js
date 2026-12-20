@@ -1,0 +1,181 @@
+function reviseRound4(n) {
+  return Math.round((Number(n) || 0) * 10000) / 10000;
+}
+
+function reviseRound2(n) {
+  return Math.round((Number(n) || 0) * 100) / 100;
+}
+
+function recalcReviseProductMetrics(product) {
+  const netArea = Math.max(0, Number(product.netArea) || 0);
+  const wasteRatio = Math.min(0.99, Math.max(0, Number(product.wasteRatio) || 0));
+  const moq = Math.max(0, Number(product.moqBoxMultiple) || 0);
+  const rate = Math.max(0, Number(product.supplyUnitCostRate) || 0);
+
+  // Additive waste convention: Net Area -> Takeoff Qty -> Order Qty (frozen MOQ) -> Parent Cost
+  const takeoffQty = product.isNew
+    ? Math.max(0, Number(product.takeoffQty) || 0)
+    : reviseRound4(netArea * (1 + wasteRatio));
+
+  const orderQty = computeOrderQty(takeoffQty, moq);
+  const parentCost = reviseRound2(orderQty * rate);
+
+  product.wasteRatio = wasteRatio;
+  product.takeoffQty = takeoffQty;
+  product.orderQty = orderQty;
+  product.parentCost = parentCost;
+
+  (product.addOns || []).forEach(a => {
+    a.cost = computeAddOnCost(a, parentCost);
+  });
+}
+
+function cloneReviseSession(session) {
+  const products = (session.products || []).map((p, pIdx) => {
+    const id = String(p.id || `prod-${pIdx + 1}`);
+    const netArea = Number(p.netArea ?? p.takeoffQty) || 0;
+    const wasteRatio = Number(p.wasteRatio) || 0;
+    const moqBoxMultiple = Number(p.moqBoxMultiple) || 0;
+    const supplyUnitCostRate = Number(p.supplyUnitCostRate) || 0;
+    const isNew = Boolean(p.isNew);
+    const takeoffQty = isNew
+      ? (Number(p.takeoffQty) || 0)
+      : reviseRound4(netArea * (1 + wasteRatio));
+    const orderQty = computeOrderQty(takeoffQty, moqBoxMultiple);
+    const parentCost = reviseRound2(orderQty * supplyUnitCostRate);
+
+    const addOns = (p.addOns || []).map((a, aIdx) => {
+      const clone = {
+        id: String(a.id || `${id}-addon-${aIdx + 1}`),
+        lineId: String(a.lineId || a.id || `${id}-addon-${aIdx + 1}`),
+        description: String(a.description || `Line Item ${aIdx + 1}`),
+        unit: String(a.unit || "EA"),
+        qtyRule: String(a.qtyRule || "Takeoff Qty"),
+        baseValueDisplay: String(a.baseValueDisplay || ""),
+        qty: Number(a.qty) || 0,
+        unitCostRate: Number(a.unitCostRate) || 0,
+        calcMode: String(a.calcMode || ""),
+        ruleValue: Number(a.ruleValue) || 0,
+        isTariff: Boolean(a.isTariff),
+        isNew: Boolean(a.isNew),
+        cost: 0
+      };
+      clone.cost = computeAddOnCost(clone, parentCost);
+      return clone;
+    });
+
+    return {
+      id,
+      tag: String(p.tag || `ITEM-${pIdx + 1}`),
+      description: String(p.description || ""),
+      unit: String(p.unit || "EA"),
+      netArea,
+      moqBoxMultiple,
+      wasteRatio,
+      takeoffQty,
+      orderQty,
+      supplyUnitCostRate,
+      parentCost,
+      assemblyName: String(p.assemblyName || ""),
+      finishName: String(p.finishName || ""),
+      comment: String(p.comment || ""),
+      isNew,
+      addOns
+    };
+  });
+
+  return {
+    ...session,
+    products
+  };
+}
+
+function buildRevisionDiffSummary(baseline, revisedProducts, notes) {
+  const baseProducts = Array.isArray(baseline?.products) ? baseline.products : [];
+  const baseById = new Map(baseProducts.map(p => [p.id, p]));
+
+  let editedProducts = 0;
+  let addedProducts = 0;
+  let addedAddOns = 0;
+
+  const baseCalc = computeTotals(baseline || { products: [] }, baseline?.marginPercent ?? 18);
+  const revCalc = computeTotals(
+    { ...(baseline || {}), products: revisedProducts },
+    baseline?.marginPercent ?? 18
+  );
+
+  for (const rp of (revisedProducts || [])) {
+    const bp = baseById.get(rp.id);
+    if (!bp) {
+      addedProducts += 1;
+      addedAddOns += (rp.addOns || []).length;
+      continue;
+    }
+
+    const changed =
+      Number(rp.takeoffQty || 0) !== Number(bp.takeoffQty || 0) ||
+      Number(rp.orderQty || 0) !== Number(bp.orderQty || 0) ||
+      Number(rp.wasteRatio || 0) !== Number(bp.wasteRatio || 0) ||
+      Number(rp.supplyUnitCostRate || 0) !== Number(bp.supplyUnitCostRate || 0);
+
+    if (changed) editedProducts += 1;
+
+    const baseAddOnIds = new Set((bp.addOns || []).map(a => a.id));
+    for (const ra of (rp.addOns || [])) {
+      if (!baseAddOnIds.has(ra.id)) addedAddOns += 1;
+    }
+  }
+
+  const costDelta = reviseRound2(revCalc.totalCost - baseCalc.totalCost);
+  const salesPreviewDelta = reviseRound2(revCalc.totalSales - baseCalc.totalSales);
+  const sign = costDelta >= 0 ? "+" : "-";
+  const headline = `${editedProducts} edited · +${addedProducts} items · +${addedAddOns} add-ons · Δ Cost ${sign}${fmtMoney(Math.abs(costDelta))}`;
+
+  return {
+    headline,
+    editedProducts,
+    addedProducts,
+    addedAddOns,
+    baseCost: baseCalc.totalCost,
+    revisedCost: revCalc.totalCost,
+    costDelta,
+    salesPreviewDelta,
+    notes: String(notes || "").trim()
+  };
+}
+
+async function postRevisionSubmission(session, baselineSession, revisedProducts, revisionNotes) {
+  const reviewedAt = new Date().toISOString();
+  const revisionSummary = buildRevisionDiffSummary(baselineSession, revisedProducts, revisionNotes);
+
+  const payload = {
+    reviewId: session.reviewId,
+    projectId: session.projectId,
+    projectName: session.projectName,
+    marginPercent: session.marginPercent,
+    status: "revised",
+    reviewedAt,
+    overallComment: String(revisionNotes || "").trim(),
+    revisionNotes: String(revisionNotes || "").trim(),
+    revisionSummary,
+    revisedProducts,
+    reviewSignal: {
+      reviewId: session.reviewId,
+      projectId: session.projectId,
+      projectName: session.projectName,
+      decision: "revised",
+      decisionLabel: "REVISED",
+      decidedAt: reviewedAt,
+      headline: revisionSummary.headline,
+      notifyTarget: "notification_panel"
+    }
+  };
+
+  const res = await fetch(`${RELAY_BASE_URL}/api/review/submit`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) throw new Error(`Revision submit failed (${res.status})`);
+  return await res.json();
+}

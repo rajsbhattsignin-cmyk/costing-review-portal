@@ -1,38 +1,389 @@
 let reviseBaseline = null;
-let reviseDraftProducts = [];
-
-function cloneReviseProducts(products) {
-  return (products || []).map((p, idx) => ({
-    id: p.id || `prod-${idx + 1}`,
-    tag: p.tag || `ITEM-${idx + 1}`,
-    description: p.description || "",
-    unit: p.unit || "SF",
-    takeoffQty: Number(p.takeoffQty) || 0,
-    wasteRatio: Number(p.wasteRatio) || 0,
-    netArea: Number(p.netArea ?? p.takeoffQty) || 0,
-    moqBoxMultiple: Number(p.moqBoxMultiple) || 0,
-    orderQty: computeOrderQty(p.takeoffQty, p.moqBoxMultiple),
-    supplyUnitCostRate: Number(p.supplyUnitCostRate) || 0,
-    isNew: Boolean(p.isNew),
-    addOns: (p.addOns || []).map((a, aIdx) => ({
-      id: a.id || `${p.id}-addon-${aIdx + 1}`,
-      lineId: a.lineId || a.id || `${p.id}-addon-${aIdx + 1}`,
-      description: a.description || `Add-On ${aIdx + 1}`,
-      unit: a.unit || "EA",
-      qtyRule: a.qtyRule || "Manual",
-      qty: Number(a.qty) || 0,
-      unitCostRate: Number(a.unitCostRate) || 0,
-      calcMode: a.calcMode || "",
-      ruleValue: Number(a.ruleValue) || 0,
-      isTariff: Boolean(a.isTariff),
-      isNew: Boolean(a.isNew)
-    }))
-  }));
-}
+let reviseDraftSession = null;
+let reviseActiveEditKey = null;
 
 function openReviseView() {
   if (!activeSession) return;
   location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
+}
+
+function toggleReviseAccordion(productId) {
+  if (!reviseDraftSession) return;
+  if (expandedProductIds.has(productId)) expandedProductIds.delete(productId);
+  else expandedProductIds.add(productId);
+  paintReviseView(false);
+}
+
+function toggleAllReviseAccordions() {
+  if (!reviseDraftSession) return;
+  const products = reviseDraftSession.products || [];
+  const allExpanded = products.length > 0 && products.every(p => expandedProductIds.has(p.id));
+  expandedProductIds.clear();
+  if (!allExpanded) {
+    products.forEach(p => expandedProductIds.add(p.id));
+  }
+  paintReviseView(false);
+}
+
+function stepReviseMarginInput(delta) {
+  const input = document.getElementById("marginInput");
+  if (!input || !reviseDraftSession) return;
+  const current = Number(input.value) || 0;
+  const next = Math.min(99, Math.max(0, Math.round((current + delta) * 100) / 100));
+  input.value = String(next);
+  reviseDraftSession.marginPercent = next;
+  paintReviseView(false);
+}
+
+function updateReviseMarginFromInput() {
+  const input = document.getElementById("marginInput");
+  if (!input || !reviseDraftSession) return;
+  reviseDraftSession.marginPercent = Math.min(99, Math.max(0, Number(input.value) || 0));
+  paintReviseView(false);
+}
+
+function renderReviseSlot(key, displayHtml, value, inputType = "number", step = "0.01", extraClass = "") {
+  if (reviseActiveEditKey === key) {
+    return `
+      <input
+        class="revise-input ${extraClass}"
+        style="display:inline-block; width:auto; min-width:74px; max-width:170px; padding:2px 6px;"
+        data-revise-editor="1"
+        type="${inputType}"
+        ${inputType === "number" ? `step="${step}" min="0"` : ""}
+        value="${escapeHtml(value)}"
+        onclick="event.stopPropagation()"
+        onkeydown="handleReviseEditorKey(event, '${key}')"
+        onblur="commitReviseEditor('${key}', this.value)"
+      />
+    `;
+  }
+
+  return `
+    <span
+      class="revise-click-edit ${extraClass}"
+      style="cursor:pointer; border-bottom:1px dashed var(--teal); padding:0 2px;"
+      title="Click to edit"
+      onclick="event.stopPropagation(); startReviseEditor('${key}');"
+    >${displayHtml}</span>
+  `;
+}
+
+function startReviseEditor(key) {
+  reviseActiveEditKey = key;
+  paintReviseView(true);
+}
+
+function handleReviseEditorKey(event, key) {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    event.currentTarget.blur();
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    reviseActiveEditKey = null;
+    paintReviseView(false);
+  }
+}
+
+function commitReviseEditor(key, rawValue) {
+  if (reviseActiveEditKey !== key) return;
+  reviseActiveEditKey = null;
+  if (!reviseDraftSession) return;
+
+  const parts = key.split(":");
+
+  if (parts[0] === "prod") {
+    const pIdx = Number(parts[1]);
+    const field = parts[2];
+    const prod = reviseDraftSession.products?.[pIdx];
+    if (!prod) return;
+
+    if (field === "description") {
+      prod.description = String(rawValue || "");
+    } else if (field === "wastePct") {
+      const pct = Math.min(99, Math.max(0, Number(rawValue) || 0));
+      prod.wasteRatio = pct / 100;
+      recalcReviseProductMetrics(prod);
+    } else if (field === "supplyUnitCostRate") {
+      prod.supplyUnitCostRate = Math.max(0, Number(rawValue) || 0);
+      recalcReviseProductMetrics(prod);
+    }
+  } else if (parts[0] === "addon") {
+    const pIdx = Number(parts[1]);
+    const aIdx = Number(parts[2]);
+    const field = parts[3];
+    const addon = reviseDraftSession.products?.[pIdx]?.addOns?.[aIdx];
+    if (!addon || addon.isTariff) return;
+
+    if (field === "description") {
+      addon.description = String(rawValue || "");
+    } else if (field === "qty") {
+      addon.qty = Math.max(0, Number(rawValue) || 0);
+    } else if (field === "unitCostRate") {
+      addon.unitCostRate = Math.max(0, Number(rawValue) || 0);
+    }
+    recalcReviseProductMetrics(reviseDraftSession.products[pIdx]);
+  }
+
+  paintReviseView(false);
+}
+
+function buildReviseHtml(session, calc, expandedIds, diff) {
+  const gcChips = parseGcList(session.gcName);
+  const gcChipsHtml = gcChips.length
+    ? gcChips.map(g => `<span class="gc-chip">${escapeHtml(g)}</span>`).join("")
+    : `<span class="gc-chip unassigned">Unassigned</span>`;
+
+  const statusLower = String(session.status || "pending").toLowerCase();
+  const badgeClass =
+    statusLower === "approved" ? "badge-approved" :
+    statusLower === "rejected" ? "badge-rejected" :
+    statusLower === "revised" ? "badge-revised" : "badge-pending";
+
+  const reviseBannerHtml = `
+    <div class="overview-card" style="border-color:var(--blue-soft);">
+      <div class="overview-header-row">
+        <span class="overview-eyebrow">Revise Mode — Click Waste % or Rate to Edit (Qty Locked)</span>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-revise" onclick="addReviseProductBlock()">+ Add New Line Item</button>
+          <button type="button" class="btn btn-ghost" onclick="location.hash='#/review/${encodeURIComponent(session.reviewId)}'">← Back to Review</button>
+        </div>
+      </div>
+      <div class="revise-summary-strip">
+        <div class="kpi-box"><div class="kpi-label">Edited Items</div><div class="kpi-val">${diff.editedProducts}</div></div>
+        <div class="kpi-box"><div class="kpi-label">New Items</div><div class="kpi-val" style="color:var(--teal);">+${diff.addedProducts}</div></div>
+        <div class="kpi-box"><div class="kpi-label">New Add-Ons</div><div class="kpi-val" style="color:var(--blue-soft);">+${diff.addedAddOns}</div></div>
+        <div class="kpi-box"><div class="kpi-label">Cost Delta</div><div class="kpi-val" style="color:var(--gold);">${fmtMoney(diff.costDelta)}</div></div>
+      </div>
+    </div>
+  `;
+
+  const overviewHtml = `
+    <div id="overviewCard" class="overview-card">
+      <div class="overview-header-row">
+        <span class="overview-eyebrow">Project Overview</span>
+        <span class="badge ${badgeClass}">${escapeHtml(String(session.status || "revised").toUpperCase())}</span>
+      </div>
+      <h1 class="overview-title">${escapeHtml(session.projectName)}</h1>
+      <div class="overview-lines">
+        <span class="overview-line-label">Address</span>
+        <span class="overview-line-val">${escapeHtml(session.projectAddress || "—")}</span>
+        <span class="overview-line-label">GC(s)</span>
+        <span class="overview-line-val"><span class="gc-chips-wrap">${gcChipsHtml}</span></span>
+        <span class="overview-line-label">Due Date</span>
+        <span class="overview-line-val">${escapeHtml(session.dueDate || "—")}</span>
+        <span class="overview-line-label">Designer</span>
+        <span class="overview-line-val">${escapeHtml(session.designerName || "—")}</span>
+        <span class="overview-line-label">Scope</span>
+        <span class="overview-line-val">${escapeHtml(session.scopeNotes || "—")}</span>
+        <span class="overview-line-label">Addendum Notes</span>
+        <span class="overview-line-val">${escapeHtml(session.addendumRevisionNotes || "—")}</span>
+      </div>
+    </div>
+  `;
+
+  const marginCardHtml = `
+    <div id="marginTotalsCard" class="margin-totals-card">
+      <div class="margin-bar">
+        <div>
+          <div class="section-title">Project Margin %</div>
+          <div class="sub">Adjust to preview profit &amp; quoted sales</div>
+        </div>
+        <div class="margin-stepper">
+          <button type="button" class="margin-step-btn" onclick="stepReviseMarginInput(-1)" aria-label="Decrease margin">−</button>
+          <input id="marginInput" class="margin-input" type="number" min="0" max="99" step="0.5"
+                 value="${escapeHtml(calc.marginPct)}" onchange="updateReviseMarginFromInput()" />
+          <button type="button" class="margin-step-btn" onclick="stepReviseMarginInput(1)" aria-label="Increase margin">+</button>
+        </div>
+      </div>
+      <div class="margin-disclaimer">
+        Note: Margin % changes here are strictly for reviewing and value-engineering the quoted totals—they are NOT applied to the underlying costing.
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-box"><div class="kpi-label">Total Cost</div><div id="dashCost" class="kpi-val">${fmtMoney(calc.totalCost)}</div></div>
+        <div class="kpi-box"><div class="kpi-label">Est. Profit</div><div id="dashProfit" class="kpi-val" style="color:var(--teal);">${fmtMoney(calc.totalProfit)}</div></div>
+        <div class="kpi-box"><div class="kpi-label">Quoted Sales</div><div id="dashSales" class="kpi-val" style="color:var(--gold);">${fmtMoney(calc.totalSales)}</div></div>
+        <div class="kpi-box"><div class="kpi-label">Items</div><div class="kpi-val">${(session.products || []).length}</div></div>
+      </div>
+    </div>
+  `;
+
+  const summaryById = new Map((calc.productSummaries || []).map(ps => [ps.productId, ps]));
+  const products = session.products || [];
+  const allExpanded = products.length > 0 && products.every(p => expandedIds.has(p.id));
+
+  const cardsHtml = products.map((p, pIdx) => {
+    const isExpanded = expandedIds.has(p.id);
+    const ps = summaryById.get(p.id) || {
+      parentCost: p.parentCost || 0,
+      parentProfit: 0,
+      parentSales: 0,
+      pCost: p.parentCost || 0,
+      pProfit: 0,
+      pSales: 0,
+      addOnLines: []
+    };
+    const addOnMap = new Map((ps.addOnLines || []).map(al => [al.id, al]));
+    const wastePct = Math.round((Number(p.wasteRatio) || 0) * 10000) / 100;
+
+    const descHtml = p.isNew
+      ? renderReviseSlot(`prod:${pIdx}:description`, escapeHtml(p.description), p.description, "text")
+      : escapeHtml(p.description);
+
+    const wasteHtml = renderReviseSlot(
+      `prod:${pIdx}:wastePct`,
+      `<span class="waste-val">${wastePct}%</span>`,
+      wastePct,
+      "number",
+      "0.5"
+    );
+
+    const rateChipHtml = renderReviseSlot(
+      `prod:${pIdx}:supplyUnitCostRate`,
+      `${fmtMoney(p.supplyUnitCostRate)} / ${escapeHtml(p.unit)}`,
+      p.supplyUnitCostRate,
+      "number",
+      "0.01"
+    );
+
+    const addOnRows = (p.addOns || []).map((a, aIdx) => {
+      const al = addOnMap.get(a.id) || { cost: a.cost || 0, profit: 0, sales: 0 };
+      const titleHtml = !a.isTariff
+        ? renderReviseSlot(`addon:${pIdx}:${aIdx}:description`, escapeHtml(a.description), a.description, "text")
+        : escapeHtml(a.description);
+      const qtyHtml = !a.isTariff
+        ? renderReviseSlot(`addon:${pIdx}:${aIdx}:qty`, escapeHtml(a.qty), a.qty, "number", "0.01")
+        : escapeHtml(a.qty);
+      const rateHtml = !a.isTariff
+        ? renderReviseSlot(`addon:${pIdx}:${aIdx}:unitCostRate`, fmtMoney(a.unitCostRate), a.unitCostRate, "number", "0.01")
+        : fmtMoney(a.unitCostRate);
+
+      return `
+        <tr>
+          <td>
+            <div class="item-title">${titleHtml} ${a.isNew ? `<span class="revise-new-badge">NEW</span>` : ""}</div>
+            <div class="item-sub">${escapeHtml(a.qtyRule || "")}</div>
+          </td>
+          <td class="num">${qtyHtml}</td>
+          <td class="num">${rateHtml}</td>
+          <td class="num">${fmtMoney(al.cost)}</td>
+          <td id="line-profit-${escapeHtml(a.id)}" class="num" style="color:#86f0dc;">${fmtMoney(al.profit)}</td>
+          <td id="line-sales-${escapeHtml(a.id)}" class="num" style="color:var(--gold);">${fmtMoney(al.sales)}</td>
+          <td class="num"><button type="button" class="btn btn-reject" onclick="event.stopPropagation(); removeReviseAddOn(${pIdx}, ${aIdx})">✕</button></td>
+        </tr>
+      `;
+    }).join("");
+
+    return `
+      <div class="product-card ${isExpanded ? "expanded" : ""}">
+        <div class="product-top-row" onclick="toggleReviseAccordion('${escapeHtml(p.id)}')">
+          <div style="display:flex; align-items:center; gap:6px; min-width:0; flex-wrap:wrap;">
+            <span class="toggle-arrow">${isExpanded ? "▾" : "▸"}</span>
+            <span class="legend-tag">${escapeHtml(p.tag)}</span>
+            ${p.isNew ? `<span class="revise-new-badge">NEW ITEM</span>` : ""}
+            <span class="rate-chip">${rateChipHtml}</span>
+          </div>
+          <div class="card-actions">
+            <span class="badge ${badgeClass}">${escapeHtml(p.unit)}</span>
+          </div>
+        </div>
+
+        <div class="product-desc">${descHtml}</div>
+
+        <div class="product-metrics-row">
+          <div class="qty-stack">
+            <div><span class="qty-lbl">Net:</span> <span class="qty-net-val">${escapeHtml(p.netArea)}</span> · <span class="qty-lbl">Waste:</span> ${wasteHtml}</div>
+            <div><span class="qty-lbl">Takeoff:</span> <span class="qty-takeoff-val">${escapeHtml(p.takeoffQty)}</span> · <span class="qty-lbl">Order:</span> <span class="qty-order-val">${escapeHtml(p.orderQty)}</span></div>
+          </div>
+          <div class="parent-fin-row">
+            <div class="fin-col"><span class="fin-lbl cost">Cost</span><span class="fin-val cost">${fmtMoney(ps.parentCost)}</span></div>
+            <div class="fin-col"><span class="fin-lbl profit">Profit</span><span id="line-profit-parent-${escapeHtml(p.id)}" class="fin-val profit">${fmtMoney(ps.parentProfit)}</span></div>
+            <div class="fin-col"><span class="fin-lbl sales">Sales</span><span id="line-sales-parent-${escapeHtml(p.id)}" class="fin-val sales">${fmtMoney(ps.parentSales)}</span></div>
+          </div>
+        </div>
+
+        ${isExpanded ? `
+          <div class="addon-hint">Add-on ledger &amp; line totals</div>
+          <div style="display:flex; justify-content:flex-end; margin-bottom:6px;">
+            <button type="button" class="btn btn-ghost" onclick="event.stopPropagation(); addReviseAddOn(${pIdx})">+ Add Add-On</button>
+          </div>
+          <div class="addon-ledger">
+            <table class="quote-table">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  <th class="num">Qty</th>
+                  <th class="num">Rate</th>
+                  <th class="num">Cost</th>
+                  <th class="num">Profit</th>
+                  <th class="num">Sales</th>
+                  <th class="num"></th>
+                </tr>
+              </thead>
+              <tbody>${addOnRows || `<tr><td colspan="7" class="sub">No add-ons</td></tr>`}</tbody>
+            </table>
+          </div>
+        ` : ""}
+
+        <div class="card-totals-strip">
+          <span class="card-totals-label">Item Subtotal</span>
+          <div class="card-totals-values">
+            <div class="fin-col"><span class="fin-lbl cost">Cost</span><span id="sub-cost-${escapeHtml(p.id)}" class="fin-val cost">${fmtMoney(ps.pCost)}</span></div>
+            <div class="fin-col"><span class="fin-lbl profit">Profit</span><span id="sub-profit-${escapeHtml(p.id)}" class="fin-val profit">${fmtMoney(ps.pProfit)}</span></div>
+            <div class="fin-col"><span class="fin-lbl sales">Sales</span><span id="sub-sales-${escapeHtml(p.id)}" class="fin-val sales">${fmtMoney(ps.pSales)}</span></div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  const submitBoxHtml = `
+    <div class="overview-card" style="margin-top:10px;">
+      <label class="overview-line-label" for="reviseNotesInput" style="display:block; margin-bottom:6px;">Revision Notes</label>
+      <textarea id="reviseNotesInput" placeholder="Summarize why waste %, rates, or new items changed..."></textarea>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-revise" onclick="submitReviseCosting()">✉ Request Revision</button>
+      </div>
+    </div>
+  `;
+
+  return `
+    ${reviseBannerHtml}
+    ${overviewHtml}
+    ${marginCardHtml}
+    <div class="section-strip">
+      <span class="section-title">Line Items (${products.length})</span>
+      <button type="button" class="btn btn-toggle-all ${allExpanded ? "is-expanded" : ""}" onclick="toggleAllReviseAccordions()">
+        ${allExpanded ? "▾ Collapse All" : "▸ Expand All"}
+      </button>
+    </div>
+    ${cardsHtml || `<div class="empty-state">No line items in this quote.</div>`}
+    ${submitBoxHtml}
+  `;
+}
+
+function paintReviseView(focusEditor = false) {
+  const root = document.getElementById("viewRoot");
+  if (!root || !reviseDraftSession || !reviseBaseline) return;
+
+  const notesEl = document.getElementById("reviseNotesInput");
+  const preservedNotes = notesEl ? notesEl.value : "";
+
+  const calc = computeTotals(reviseDraftSession, reviseDraftSession.marginPercent);
+  const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, preservedNotes);
+
+  root.innerHTML = buildReviseHtml(reviseDraftSession, calc, expandedProductIds, diff);
+
+  const nextNotesEl = document.getElementById("reviseNotesInput");
+  if (nextNotesEl && preservedNotes) nextNotesEl.value = preservedNotes;
+
+  if (focusEditor) {
+    const editor = root.querySelector('[data-revise-editor="1"]');
+    if (editor) {
+      editor.focus();
+      if (typeof editor.select === "function") editor.select();
+    }
+  }
 }
 
 async function renderRevise(reviewId) {
@@ -54,194 +405,87 @@ async function renderRevise(reviewId) {
       return;
     }
 
-    reviseBaseline = {
-      ...activeSession,
-      products: cloneReviseProducts(activeSession.products)
-    };
-    reviseDraftProducts = cloneReviseProducts(activeSession.products);
+    reviseBaseline = cloneReviseSession(activeSession);
+    reviseDraftSession = cloneReviseSession(activeSession);
+    reviseActiveEditKey = null;
 
-    if (subtitle) subtitle.textContent = `← Revise  •  ${activeSession.projectName}`;
-    paintReviseView();
-    requestAnimationFrame(syncMobileTopbarVisibility);
+    expandedProductIds.clear();
+    (reviseDraftSession.products || []).forEach(p => expandedProductIds.add(p.id));
+
+    if (subtitle) subtitle.textContent = `← Revise  •  ${reviseDraftSession.projectName}`;
+    paintReviseView(false);
+    requestAnimationFrame(() => {
+      syncStickyMarginState();
+      syncMobileTopbarVisibility();
+    });
   } catch (err) {
     root.innerHTML = `<div class="empty-state">Could not load revision view: ${escapeHtml(err.message)}</div>`;
   }
 }
 
-function paintReviseView() {
-  const root = document.getElementById("viewRoot");
-  if (!root || !activeSession) return;
-
-  const summary = buildRevisionDiffSummary(reviseBaseline, reviseDraftProducts, "");
-
-  const cardsHtml = reviseDraftProducts.map((p, pIdx) => {
-    const wastePct = Math.round((Number(p.wasteRatio) || 0) * 10000) / 100;
-    const addOnRows = (p.addOns || []).map((a, aIdx) => `
-      <div class="revise-addon-row">
-        <input class="revise-input" type="text" placeholder="Add-on description"
-               value="${escapeHtml(a.description)}"
-               oninput="updateReviseAddOn(${pIdx}, ${aIdx}, 'description', this.value)" />
-        <input class="revise-input" type="number" step="0.01" min="0" placeholder="Qty"
-               value="${escapeHtml(a.qty)}"
-               oninput="updateReviseAddOn(${pIdx}, ${aIdx}, 'qty', this.value)" />
-        <input class="revise-input" type="number" step="0.01" min="0" placeholder="Rate"
-               value="${escapeHtml(a.unitCostRate)}"
-               oninput="updateReviseAddOn(${pIdx}, ${aIdx}, 'unitCostRate', this.value)" />
-        <button type="button" class="btn btn-reject" title="Remove add-on"
-                onclick="removeReviseAddOn(${pIdx}, ${aIdx})">✕</button>
-      </div>
-    `).join("");
-
-    return `
-      <div class="product-card">
-        <div class="product-top-row" style="cursor:default;">
-          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <span class="legend-tag">${escapeHtml(p.tag)}</span>
-            ${p.isNew ? `<span class="revise-new-badge">NEW ITEM</span>` : ""}
-            ${p.isNew
-              ? `<input class="revise-input" style="width:220px;" type="text" placeholder="Description"
-                        value="${escapeHtml(p.description)}"
-                        oninput="updateReviseProductField(${pIdx}, 'description', this.value)" />`
-              : `<span class="sub">${escapeHtml(p.description)}</span>`}
-          </div>
-          <span class="rate-chip">${escapeHtml(p.unit)}</span>
-        </div>
-
-        <div class="revise-field-grid">
-          <div class="revise-field">
-            <label>Qty (${escapeHtml(p.unit)})</label>
-            <input class="revise-input" type="number" step="0.01" min="0"
-                   value="${escapeHtml(p.takeoffQty)}"
-                   oninput="updateReviseProductField(${pIdx}, 'takeoffQty', this.value)" />
-          </div>
-          <div class="revise-field">
-            <label>Waste %</label>
-            <input class="revise-input" type="number" step="0.5" min="0" max="99"
-                   value="${escapeHtml(wastePct)}"
-                   oninput="updateReviseProductField(${pIdx}, 'wasteRatio', (Number(this.value) || 0) / 100)" />
-          </div>
-          <div class="revise-field">
-            <label>Rate ($/${escapeHtml(p.unit)})</label>
-            <input class="revise-input" type="number" step="0.01" min="0"
-                   value="${escapeHtml(p.supplyUnitCostRate)}"
-                   oninput="updateReviseProductField(${pIdx}, 'supplyUnitCostRate', this.value)" />
-          </div>
-        </div>
-
-        <div class="addon-ledger">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-            <span class="section-title">Add-Ons</span>
-            <button type="button" class="btn btn-ghost" onclick="addReviseAddOn(${pIdx})">+ Add Add-On</button>
-          </div>
-          ${addOnRows || `<div class="sub">No add-on lines.</div>`}
-        </div>
-      </div>
-    `;
-  }).join("");
-
-  root.innerHTML = `
-    <div class="overview-card">
-      <div class="overview-header-row">
-        <span class="overview-eyebrow">Revise Costing (Scoped)</span>
-        <button type="button" class="btn btn-ghost" onclick="location.hash='#/review/${encodeURIComponent(activeSession.reviewId)}'">← Back to Review</button>
-      </div>
-      <h1 class="overview-title">${escapeHtml(activeSession.projectName)}</h1>
-      <div class="revise-summary-strip">
-        <div class="kpi-box"><div class="kpi-label">Edited Items</div><div class="kpi-val">${summary.editedProducts}</div></div>
-        <div class="kpi-box"><div class="kpi-label">New Items</div><div class="kpi-val" style="color:var(--teal);">+${summary.addedProducts}</div></div>
-        <div class="kpi-box"><div class="kpi-label">New Add-Ons</div><div class="kpi-val" style="color:var(--blue-soft);">+${summary.addedAddOns}</div></div>
-        <div class="kpi-box"><div class="kpi-label">Cost Delta</div><div class="kpi-val" style="color:var(--gold);">${fmtMoney(summary.costDelta)}</div></div>
-      </div>
-    </div>
-
-    <div class="section-strip">
-      <span class="section-title">Line Items (${reviseDraftProducts.length})</span>
-      <button type="button" class="btn btn-revise" onclick="addReviseProductBlock()">+ Add New Line Item</button>
-    </div>
-
-    ${cardsHtml}
-
-    <div class="overview-card" style="margin-top:10px;">
-      <label class="overview-line-label" for="reviseNotesInput" style="display:block; margin-bottom:6px;">Revision Notes</label>
-      <textarea id="reviseNotesInput" placeholder="Summarize why rates, waste %, qty, or new items changed..."></textarea>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-revise" onclick="submitReviseCosting()">✉ Request Revision</button>
-      </div>
-    </div>
-  `;
-}
-
-function updateReviseProductField(pIdx, field, rawVal) {
-  const p = reviseDraftProducts[pIdx];
-  if (!p) return;
-  if (field === "description") {
-    p.description = String(rawVal || "");
-  } else {
-    const num = Math.max(0, Number(rawVal) || 0);
-    p[field] = num;
-    if (field === "takeoffQty") {
-      p.orderQty = computeOrderQty(num, p.moqBoxMultiple);
-    }
-  }
-}
-
 function addReviseAddOn(pIdx) {
-  const p = reviseDraftProducts[pIdx];
-  if (!p) return;
-  p.addOns.push({
-    id: `${p.id}-rev-addon-${Date.now()}`,
+  const prod = reviseDraftSession?.products?.[pIdx];
+  if (!prod) return;
+  expandedProductIds.add(prod.id);
+  prod.addOns.push({
+    id: `${prod.id}-rev-addon-${Date.now()}`,
     lineId: `rev-addon-${Date.now()}`,
     description: "New Add-On",
-    unit: p.unit || "EA",
+    unit: prod.unit || "EA",
     qtyRule: "Manual",
+    baseValueDisplay: "",
     qty: 1,
     unitCostRate: 0,
     calcMode: "",
     ruleValue: 0,
     isTariff: false,
-    isNew: true
+    isNew: true,
+    cost: 0
   });
-  paintReviseView();
-}
-
-function updateReviseAddOn(pIdx, aIdx, field, rawVal) {
-  const a = reviseDraftProducts[pIdx]?.addOns?.[aIdx];
-  if (!a) return;
-  a[field] = field === "description" ? String(rawVal || "") : Math.max(0, Number(rawVal) || 0);
+  recalcReviseProductMetrics(prod);
+  paintReviseView(false);
 }
 
 function removeReviseAddOn(pIdx, aIdx) {
-  const list = reviseDraftProducts[pIdx]?.addOns;
-  if (!list) return;
-  list.splice(aIdx, 1);
-  paintReviseView();
+  const prod = reviseDraftSession?.products?.[pIdx];
+  if (!prod || !Array.isArray(prod.addOns)) return;
+  prod.addOns.splice(aIdx, 1);
+  recalcReviseProductMetrics(prod);
+  paintReviseView(false);
 }
 
 function addReviseProductBlock() {
-  const n = reviseDraftProducts.length + 1;
-  reviseDraftProducts.push({
-    id: `rev-prod-${Date.now()}`,
+  if (!reviseDraftSession) return;
+  const n = (reviseDraftSession.products || []).length + 1;
+  const id = `rev-prod-${Date.now()}`;
+  expandedProductIds.add(id);
+  reviseDraftSession.products.push({
+    id,
     tag: `REV-${n}`,
     description: `Revised Line Item ${n}`,
     unit: "SF",
-    takeoffQty: 0,
-    wasteRatio: 0,
     netArea: 0,
     moqBoxMultiple: 0,
+    wasteRatio: 0,
+    takeoffQty: 0,
     orderQty: 0,
     supplyUnitCostRate: 0,
+    parentCost: 0,
+    assemblyName: "",
+    finishName: "",
+    comment: "",
     isNew: true,
     addOns: []
   });
-  paintReviseView();
+  paintReviseView(false);
 }
 
 async function submitReviseCosting() {
-  if (!activeSession || !reviseBaseline) return;
+  if (!activeSession || !reviseBaseline || !reviseDraftSession) return;
   const notes = document.getElementById("reviseNotesInput")?.value || "";
 
   try {
-    await postRevisionSubmission(activeSession, reviseBaseline, reviseDraftProducts, notes);
+    await postRevisionSubmission(activeSession, reviseBaseline, reviseDraftSession.products, notes);
     activeSession.status = "revised";
     showToast("Revision sent to app notification panel!");
     location.hash = `#/review/${encodeURIComponent(activeSession.reviewId)}`;
