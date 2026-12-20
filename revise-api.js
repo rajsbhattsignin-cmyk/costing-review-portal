@@ -258,18 +258,51 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
   const revisionId = `rev-${Date.now()}`;
   const revisionSummary = buildRevisionDiffSummary(baselineSession, revisedProducts, revisionNotes);
   const clonedProducts = cloneReviseSession({ ...session, products: revisedProducts }).products;
+  const marginPct = session.marginPercent ?? baselineSession?.marginPercent ?? 18;
+  const calc = computeTotals({ ...session, products: clonedProducts }, marginPct);
+  const summaryById = new Map((calc.productSummaries || []).map(ps => [ps.productId, ps]));
+  const enrichedProducts = clonedProducts.map(p => {
+    const ps = summaryById.get(p.id);
+    const addOnMap = new Map((ps?.addOnLines || []).map(al => [al.id, al]));
+    return {
+      ...p,
+      parentProfit: ps?.parentProfit ?? 0,
+      parentSales: ps?.parentSales ?? 0,
+      productTotalCost: ps?.pCost ?? p.parentCost ?? 0,
+      productTotalProfit: ps?.pProfit ?? 0,
+      productTotalSales: ps?.pSales ?? 0,
+      addOns: (p.addOns || []).map(a => {
+        const al = addOnMap.get(a.id);
+        return {
+          ...a,
+          cost: al?.cost ?? a.cost ?? 0,
+          profit: al?.profit ?? 0,
+          sales: al?.sales ?? 0
+        };
+      })
+    };
+  });
+  const totals = {
+    totalCost: calc.totalCost,
+    totalProfit: calc.totalProfit,
+    totalSales: calc.totalSales
+  };
 
   const payload = {
     reviewId: session.reviewId,
     projectId: session.projectId,
     projectName: session.projectName,
     marginPercent: session.marginPercent,
+    totalCost: totals.totalCost,
+    totalProfit: totals.totalProfit,
+    totalSales: totals.totalSales,
+    totals,
     status: "revised",
     reviewedAt,
     overallComment: String(revisionNotes || "").trim(),
     revisionNotes: String(revisionNotes || "").trim(),
     revisionSummary,
-    revisedProducts: clonedProducts,
+    revisedProducts: enrichedProducts,
     reviewSignal: {
       reviewId: session.reviewId,
       projectId: session.projectId,
@@ -288,11 +321,15 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
     projectId: session.projectId,
     projectName: session.projectName,
     marginPercent: session.marginPercent,
+    totalCost: totals.totalCost,
+    totalProfit: totals.totalProfit,
+    totalSales: totals.totalSales,
+    totals,
     submittedAt: reviewedAt,
     status: "SUBMITTED",
     notes: String(revisionNotes || "").trim(),
     summary: revisionSummary,
-    products: clonedProducts
+    products: enrichedProducts
   };
 
   appendRevisionHistoryLocal(session.reviewId, historyEntry);

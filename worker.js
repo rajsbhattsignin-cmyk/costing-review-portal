@@ -107,12 +107,16 @@ export default {
         const revisedProducts = Array.isArray(doc.revisedProducts) && doc.revisedProducts.length
           ? doc.revisedProducts
           : (Array.isArray(latest?.revisedProducts) ? latest.revisedProducts : []);
+        const totals = doc.revisionTotals || doc.totals || latest?.totals || null;
 
         return json({
           ok: true,
           reviewId: doc.reviewId,
           status: doc.status,
           marginPercent: doc.marginPercent,
+          totalCost: doc.totalCost ?? totals?.totalCost ?? null,
+          totalProfit: doc.totalProfit ?? totals?.totalProfit ?? null,
+          totalSales: doc.totalSales ?? totals?.totalSales ?? null,
           revisionCount: doc.revisionCount || 0,
           revisionSummary: doc.revisionSummary || null,
           latestRevisionId: latest?.revisionId || "",
@@ -239,6 +243,11 @@ export default {
             status: "SUBMITTED",
             notes: String(body.revisionNotes || body.overallComment || "").trim(),
             summary: revisionSummary,
+            totals: body.totals || {
+              totalCost: body.totalCost ?? null,
+              totalProfit: body.totalProfit ?? null,
+              totalSales: body.totalSales ?? null
+            },
             revisedProducts,
             products: revisedProducts,
             costingSession: body.costingSession ?? null
