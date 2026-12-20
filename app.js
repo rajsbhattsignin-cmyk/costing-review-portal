@@ -6,12 +6,8 @@ let activeMicBtn = null;
 
 function syncStickyMarginState() {
   const card = document.getElementById("marginTotalsCard");
-  const topbar = document.querySelector(".topbar");
   if (!card) return;
-  const topbarBottom = topbar ? topbar.getBoundingClientRect().bottom : 56;
-  const rect = card.getBoundingClientRect();
-  const isStuck = rect.top <= topbarBottom + 8 && window.scrollY > 4;
-  card.classList.toggle("is-stuck", isStuck);
+  card.classList.add("is-stuck");
 }
 
 function syncMobileTopbarVisibility() {
