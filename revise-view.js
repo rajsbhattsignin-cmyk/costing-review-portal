@@ -144,10 +144,6 @@ function buildReviseHtml(session, calc, expandedIds, diff) {
     <div class="overview-card" style="border-color:var(--blue-soft);">
       <div class="overview-header-row">
         <span class="overview-eyebrow">Revise Mode — Click Waste % or Rate to Edit (Qty Locked)</span>
-        <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-revise" onclick="addReviseProductBlock()">+ Add New Line Item</button>
-          <button type="button" class="btn btn-ghost" onclick="location.hash='#/review/${encodeURIComponent(session.reviewId)}'">← Back to Review</button>
-        </div>
       </div>
       <div class="revise-summary-strip">
         <div class="kpi-box"><div class="kpi-label">Edited Items</div><div class="kpi-val">${diff.editedProducts}</div></div>
@@ -353,9 +349,12 @@ function buildReviseHtml(session, calc, expandedIds, diff) {
     ${marginCardHtml}
     <div class="section-strip">
       <span class="section-title">Line Items (${products.length})</span>
-      <button type="button" class="btn btn-toggle-all ${allExpanded ? "is-expanded" : ""}" onclick="toggleAllReviseAccordions()">
-        ${allExpanded ? "▾ Collapse All" : "▸ Expand All"}
-      </button>
+      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-revise" onclick="addReviseProductBlock()">+ Add New Line Item</button>
+        <button type="button" class="btn btn-toggle-all ${allExpanded ? "is-expanded" : ""}" onclick="toggleAllReviseAccordions()">
+          ${allExpanded ? "▾ Collapse All" : "▸ Expand All"}
+        </button>
+      </div>
     </div>
     ${cardsHtml || `<div class="empty-state">No line items in this quote.</div>`}
     ${submitBoxHtml}
@@ -394,6 +393,7 @@ async function renderRevise(reviewId) {
 
   if (footer) footer.style.display = "none";
   if (subtitle) subtitle.textContent = "Revise Costing";
+  syncReviseTopbarActions();
   root.innerHTML = `<div class="empty-state">Loading revision workspace...</div>`;
 
   try {
@@ -413,6 +413,7 @@ async function renderRevise(reviewId) {
     (reviseDraftSession.products || []).forEach(p => expandedProductIds.add(p.id));
 
     if (subtitle) subtitle.textContent = `← Revise  •  ${reviseDraftSession.projectName}`;
+    syncReviseTopbarActions();
     paintReviseView(false);
     requestAnimationFrame(() => {
       syncStickyMarginState();
