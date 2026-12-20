@@ -301,14 +301,20 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
   return await res.json();
 }
 
-function lineSales(cost, divisor, isTariff) {
-  if (isTariff || divisor <= 0.0001) return Math.round(cost * 100) / 100;
-  return Math.round((cost / divisor) * 100) / 100;
+function lineProfit(cost, markupFraction, isTariff) {
+  if (isTariff) return 0;
+  return Math.round(cost * markupFraction * 100) / 100;
+}
+
+function lineSales(cost, markupFraction, isTariff) {
+  const c = Math.round(cost * 100) / 100;
+  if (isTariff) return c;
+  return Math.round((c + lineProfit(c, markupFraction, false)) * 100) / 100;
 }
 
 function computeTotals(session, marginPct) {
   const m = Math.min(99, Math.max(0, Number(marginPct) || 0));
-  const divisor = 1 - (m / 100);
+  const markupFraction = m / 100;
 
   let totalCost = 0;
   let totalProfit = 0;
@@ -316,25 +322,27 @@ function computeTotals(session, marginPct) {
 
   const productSummaries = (session.products || []).map(p => {
     const parentCost = Number(p.parentCost) || 0;
-    const parentSales = lineSales(parentCost, divisor, false);
-    const parentProfit = Math.round((parentSales - parentCost) * 100) / 100;
+    const parentProfit = lineProfit(parentCost, markupFraction, false);
+    const parentSales = lineSales(parentCost, markupFraction, false);
 
     let addOnCost = 0;
+    let addOnProfit = 0;
     let addOnSales = 0;
 
     const addOnLines = (p.addOns || []).map(a => {
       const c = computeAddOnCost(a, parentCost);
-      const s = lineSales(c, divisor, a.isTariff);
-      const profit = Math.round((s - c) * 100) / 100;
+      const profit = lineProfit(c, markupFraction, a.isTariff);
+      const s = lineSales(c, markupFraction, a.isTariff);
       a.cost = c;
       addOnCost += c;
+      addOnProfit += profit;
       addOnSales += s;
       return { id: a.id, cost: c, profit, sales: s };
     });
 
     const pCost = Math.round((parentCost + addOnCost) * 100) / 100;
+    const pProfit = Math.round((parentProfit + addOnProfit) * 100) / 100;
     const pSales = Math.round((parentSales + addOnSales) * 100) / 100;
-    const pProfit = Math.round((pSales - pCost) * 100) / 100;
 
     totalCost += pCost;
     totalProfit += pProfit;
