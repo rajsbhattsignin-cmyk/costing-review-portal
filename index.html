@@ -15,12 +15,74 @@
         <span class="brand">Costing Quote Review</span>
         <span id="modeSubtitle" class="sub">Connecting...</span>
       </button>
-      <div style="display:flex; gap:6px; flex-shrink:0;">
+      <div style="display:flex; align-items:center; gap:6px; flex-shrink:0; flex-wrap:wrap; justify-content:flex-end;">
+        <span id="authUserBadge" class="badge badge-revised" style="display:none;"></span>
+        <button id="adminUsersBtn" type="button" class="btn btn-revise" style="display:none;" onclick="openAdminUsersModal()">Manage Users</button>
+        <button id="authActionBtn" type="button" class="btn btn-ghost" onclick="isAuthenticated() ? logoutAuthSession() : openLoginModal()">Sign In</button>
         <button type="button" class="btn btn-ghost" onclick="location.hash='#/queue'">← Queue</button>
       </div>
     </nav>
 
     <div id="viewRoot"></div>
+  </div>
+
+  <div id="loginModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
+    <div class="modal-card">
+      <h2 id="loginModalTitle" class="modal-title">Sign In</h2>
+      <div class="sub">Enter your username and 4-digit PIN to access your private review workspace.</div>
+      <div id="loginError" class="margin-disclaimer" style="display:none;"></div>
+      <form onsubmit="submitLoginForm(event)" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
+        <div class="revise-field">
+          <label for="loginUsername">Username</label>
+          <input id="loginUsername" class="revise-input" type="text" autocomplete="username" required placeholder="e.g. alex_rev" />
+        </div>
+        <div class="revise-field">
+          <label for="loginPin">4-Digit PIN</label>
+          <input id="loginPin" class="revise-input" type="password" inputmode="numeric" pattern="\d{4}" maxlength="4" autocomplete="current-password" required placeholder="1234" />
+        </div>
+        <div class="modal-actions">
+          <button id="loginSubmitBtn" type="submit" class="btn btn-approve">Sign In</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="adminUsersModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="adminUsersModalTitle">
+    <div class="modal-card" style="max-width:620px;">
+      <div class="overview-header-row">
+        <h2 id="adminUsersModalTitle" class="modal-title" style="margin:0;">Manage Users</h2>
+        <button type="button" class="btn btn-ghost" onclick="closeAdminUsersModal()">✕</button>
+      </div>
+      <div class="sub" style="margin-top:4px;">Create reviewers or estimators, enable/disable accounts, and reset 4-digit PINs.</div>
+
+      <form onsubmit="createAdminUser(event)" class="revise-field-grid" style="margin-top:10px;">
+        <div class="revise-field">
+          <label for="newUserUsername">Username</label>
+          <input id="newUserUsername" class="revise-input" type="text" required placeholder="reviewer2" />
+        </div>
+        <div class="revise-field">
+          <label for="newUserDisplayName">Display Name</label>
+          <input id="newUserDisplayName" class="revise-input" type="text" placeholder="Reviewer Two" />
+        </div>
+        <div class="revise-field">
+          <label for="newUserRole">Role</label>
+          <select id="newUserRole" class="revise-input">
+            <option value="reviewer">Reviewer</option>
+            <option value="estimator">Estimator</option>
+            <option value="admin">Admin</option>
+          </select>
+        </div>
+        <div class="revise-field">
+          <label for="newUserPin">4-Digit PIN</label>
+          <input id="newUserPin" class="revise-input" type="text" inputmode="numeric" pattern="\d{4}" maxlength="4" required placeholder="4321" />
+        </div>
+        <div class="revise-field" style="grid-column: span 2; display:flex; align-items:flex-end; justify-content:flex-end;">
+          <button type="submit" class="btn btn-approve">+ Add User</button>
+        </div>
+      </form>
+
+      <div id="adminUsersList" style="margin-top:10px; max-height:280px; overflow-y:auto;"></div>
+    </div>
   </div>
 
   <div id="approveModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="approveModalTitle">
@@ -50,6 +112,7 @@
     </div>
   </div>
 
+  <script src="./auth.js" defer></script>
   <script src="./review-api.js" defer></script>
   <script src="./review-views.js" defer></script>
   <script src="./revise-api.js" defer></script>

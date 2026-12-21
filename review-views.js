@@ -13,6 +13,10 @@ function renderGcChipsHtml(rawGc) {
 }
 
 function buildQueueHtml(pending, done, visible, tab) {
+  const authUser = typeof getAuthUser === "function" ? getAuthUser() : null;
+  const role = String(authUser?.role || "").toLowerCase();
+  const canDelete = role === "admin" || role === "estimator";
+
   return `
     <div class="overview-card">
       <div class="overview-eyebrow">Project Overview</div>
@@ -46,7 +50,10 @@ function buildQueueHtml(pending, done, visible, tab) {
             <div style="font-weight:700; font-size:12.5px; color:var(--teal); overflow-wrap:anywhere;">${escapeHtml(item.projectName)}</div>
             <div class="sub" style="margin-top:2px;">Margin: <span style="color:var(--blue-soft); font-weight:600;">${escapeHtml(item.marginPercent ?? 18)}%</span></div>
           </div>
-          ${statusBadge(item.status)}
+          <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+            ${statusBadge(item.status)}
+            ${canDelete ? `<button type="button" class="btn btn-reject" onclick="event.stopPropagation(); deleteQueueReview('${escapeHtml(item.reviewId)}', '${escapeHtml(item.ownerEstimatorId || "")}', '${escapeHtml(item.assignedReviewerId || "")}')">Delete</button>` : ""}
+          </div>
         </div>
       </div>
     `).join("")}

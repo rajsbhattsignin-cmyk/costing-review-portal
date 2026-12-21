@@ -89,8 +89,8 @@ function cloneReviseSession(session) {
       orderQty,
       supplyUnitCostRate,
       parentCost,
-      assemblyName: String(p.assemblyName || ""),
-      finishName: String(p.finishName || ""),
+      assemblyName: String(p.appliedAssemblyName || p.AppliedAssemblyName || p.assemblyName || ""),
+      finishName: String(p.appliedFinishName || p.AppliedFinishName || p.finishName || ""),
       comment: String(p.comment || ""),
       isNew,
       addOns
@@ -157,12 +157,18 @@ function buildRevisionDiffSummary(baseline, revisedProducts, notes) {
   };
 }
 
+function getReviseScopePrefix() {
+  const user = typeof getAuthUser === "function" ? getAuthUser() : null;
+  const scopeId = String(user?.reviewerId || user?.userId || user?.username || "anon").trim();
+  return `${scopeId}:`;
+}
+
 function getReviseDraftStorageKey(reviewId) {
-  return `revise_last_draft:${String(reviewId || "")}`;
+  return `revise_last_draft:${getReviseScopePrefix()}${String(reviewId || "")}`;
 }
 
 function getReviseHistoryStorageKey(reviewId) {
-  return `revise_history:${String(reviewId || "")}`;
+  return `revise_history:${getReviseScopePrefix()}${String(reviewId || "")}`;
 }
 
 function readLocalJson(key, fallback) {
@@ -215,11 +221,14 @@ async function saveLastRevisionDraft(session, baselineSession, draftSession, not
   writeLocalJson(getReviseDraftStorageKey(session.reviewId), record);
 
   try {
-    await fetch(`${RELAY_BASE_URL}/api/review/draft`, {
+    const res = await fetch(`${RELAY_BASE_URL}/api/review/draft`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: typeof authHeaders === "function"
+        ? authHeaders({ "Content-Type": "application/json" })
+        : { "Content-Type": "application/json" },
       body: JSON.stringify(record)
     });
+    if (res.status === 401 && typeof handleAuthFailure === "function") handleAuthFailure(401);
   } catch {}
 
   return record;
@@ -230,7 +239,13 @@ async function fetchRevisionHistory(reviewId) {
   const localLastDraft = loadLastSavedRevisionDraft(reviewId);
 
   try {
-    const res = await fetch(`${RELAY_BASE_URL}/api/review/revisions?reviewId=${encodeURIComponent(reviewId)}`);
+    const res = await fetch(`${RELAY_BASE_URL}/api/review/revisions?reviewId=${encodeURIComponent(reviewId)}`, {
+      headers: typeof authHeaders === "function" ? authHeaders() : {}
+    });
+    if (res.status === 401 && typeof handleAuthFailure === "function") {
+      handleAuthFailure(401);
+      return { entries: localHistory, lastDraft: localLastDraft };
+    }
     if (res.ok) {
       const data = await res.json();
       const serverEntries = Array.isArray(data?.entries) ? data.entries : [];
@@ -336,9 +351,12 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
 
   const res = await fetch(`${RELAY_BASE_URL}/api/review/submit`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: typeof authHeaders === "function"
+      ? authHeaders({ "Content-Type": "application/json" })
+      : { "Content-Type": "application/json" },
     body: JSON.stringify(payload)
   });
+  if (res.status === 401 && typeof handleAuthFailure === "function") handleAuthFailure(401);
   if (!res.ok) throw new Error(`Revision submit failed (${res.status})`);
   return await res.json();
 }

@@ -155,7 +155,10 @@ function normalizeSession(raw) {
 }
 
 async function fetchQueue() {
-  const res = await fetch(`${RELAY_BASE_URL}/api/queue`);
+  const res = await fetch(`${RELAY_BASE_URL}/api/queue`, {
+    headers: typeof authHeaders === "function" ? authHeaders() : {}
+  });
+  if (res.status === 401 && typeof handleAuthFailure === "function") handleAuthFailure(401);
   if (!res.ok) throw new Error(`Queue request failed (${res.status})`);
   const data = await res.json();
   if (!Array.isArray(data)) return [];
@@ -169,7 +172,10 @@ async function fetchQueue() {
 }
 
 async function fetchReview(id) {
-  const res = await fetch(`${RELAY_BASE_URL}/api/review?id=${encodeURIComponent(id)}`);
+  const res = await fetch(`${RELAY_BASE_URL}/api/review?id=${encodeURIComponent(id)}`, {
+    headers: typeof authHeaders === "function" ? authHeaders() : {}
+  });
+  if (res.status === 401 && typeof handleAuthFailure === "function") handleAuthFailure(401);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Review request failed (${res.status})`);
   const raw = await res.json();
@@ -205,9 +211,12 @@ async function postReviewSubmission(session) {
 
   const res = await fetch(`${RELAY_BASE_URL}/api/review/submit`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: typeof authHeaders === "function"
+      ? authHeaders({ "Content-Type": "application/json" })
+      : { "Content-Type": "application/json" },
     body: JSON.stringify(signalPayload)
   });
+  if (res.status === 401 && typeof handleAuthFailure === "function") handleAuthFailure(401);
   if (!res.ok) throw new Error(`Submit failed (${res.status})`);
   return await res.json();
 }
@@ -294,9 +303,12 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
 
   const res = await fetch(`${RELAY_BASE_URL}/api/review/submit`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: typeof authHeaders === "function"
+      ? authHeaders({ "Content-Type": "application/json" })
+      : { "Content-Type": "application/json" },
     body: JSON.stringify(payload)
   });
+  if (res.status === 401 && typeof handleAuthFailure === "function") handleAuthFailure(401);
   if (!res.ok) throw new Error(`Revision submit failed (${res.status})`);
   return await res.json();
 }

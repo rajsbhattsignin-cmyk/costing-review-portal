@@ -132,6 +132,33 @@ function switchQueueTab(tab) {
   renderQueue();
 }
 
+async function deleteQueueReview(reviewId, ownerEstimatorId = "", assignedReviewerId = "") {
+  if (!reviewId) return;
+  const ok = window.confirm(`Delete review "${reviewId}" and its revision history/draft?`);
+  if (!ok) return;
+
+  try {
+    const qs = new URLSearchParams({ id: reviewId });
+    if (ownerEstimatorId) qs.set("estimatorId", ownerEstimatorId);
+    if (assignedReviewerId) qs.set("reviewerId", assignedReviewerId);
+
+    const res = await fetch(`${RELAY_BASE_URL}/api/review?${qs.toString()}`, {
+      method: "DELETE",
+      headers: typeof authHeaders === "function" ? authHeaders() : {}
+    });
+    if (res.status === 401 && typeof handleAuthFailure === "function") {
+      handleAuthFailure(401);
+      return;
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data?.error || `Delete failed (${res.status})`);
+    showToast("Review deleted.");
+    await renderQueue();
+  } catch (err) {
+    showToast(`Delete failed: ${err.message}`, true);
+  }
+}
+
 async function renderQueue() {
   activeSession = null;
   closeApproveModal();
@@ -314,7 +341,22 @@ function toggleVoice(textareaId, statusId, btnEl) {
 async function render() {
   stopVoice();
   closeApproveModal();
+  if (typeof syncAuthUi === "function") syncAuthUi();
   syncReviseTopbarActions();
+
+  if (typeof isAuthenticated === "function" && !isAuthenticated()) {
+    const root = document.getElementById("viewRoot");
+    const footer = document.getElementById("reviewFooter");
+    const subtitle = document.getElementById("modeSubtitle");
+    if (footer) footer.style.display = "none";
+    if (subtitle) subtitle.textContent = "Sign in required";
+    if (root) {
+      root.innerHTML = `<div class="empty-state">Please sign in with your username and 4-digit PIN to view your assigned reviews.</div>`;
+    }
+    if (typeof openLoginModal === "function") openLoginModal();
+    return;
+  }
+
   const hash = (location.hash || "#/queue").replace(/^#/, "");
   const parts = hash.split("/").filter(Boolean);
   if (parts[0] === "review" && parts[1]) {
@@ -336,7 +378,10 @@ function handleRouteChange() {
 }
 
 window.addEventListener("hashchange", handleRouteChange);
-window.addEventListener("load", handleRouteChange);
+window.addEventListener("load", () => {
+  if (typeof syncAuthUi === "function") syncAuthUi();
+  handleRouteChange();
+});
 window.addEventListener("scroll", syncStickyMarginState, { passive: true });
 window.addEventListener("scroll", syncMobileTopbarVisibility, { passive: true });
 window.addEventListener("resize", syncStickyMarginState, { passive: true });
