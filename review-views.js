@@ -49,6 +49,10 @@ function buildQueueHtml(pending, done, visible, tab) {
           <div style="min-width:0;">
             <div style="font-weight:700; font-size:12.5px; color:var(--teal); overflow-wrap:anywhere;">${escapeHtml(item.projectName)}</div>
             <div class="sub" style="margin-top:2px;">Margin: <span style="color:var(--blue-soft); font-weight:600;">${escapeHtml(item.marginPercent ?? 18)}%</span></div>
+            <div class="sub" style="margin-top:2px;">
+              From: <span style="color:var(--text); font-weight:600;">${escapeHtml(item.ownerEstimatorName || item.ownerEstimatorId || "Unknown")}</span>
+              → To: <span style="color:var(--text); font-weight:600;">${escapeHtml(item.assignedReviewerName || item.assignedReviewerId || "Unassigned")}</span>
+            </div>
           </div>
           <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
             ${statusBadge(item.status)}
@@ -185,6 +189,8 @@ function buildReviewHtml(session, calc, expandedIds) {
   const designerDisplay = session.designerName || "N/A";
   const scopeDisplay = session.scopeNotes || "N/A";
   const addendumDisplay = session.addendumRevisionNotes || "N/A";
+  const estimatorDisplay = session.ownerEstimatorName || session.ownerEstimatorId || "N/A";
+  const reviewerDisplay = session.assignedReviewerName || session.assignedReviewerId || "N/A";
 
   return `
     <div class="overview-card">
@@ -196,6 +202,10 @@ function buildReviewHtml(session, calc, expandedIds) {
       <h1 class="overview-title">${escapeHtml(session.projectName)}</h1>
 
       <div class="overview-lines">
+        <span class="overview-line-label">Estimator</span>
+        <p class="overview-line-val">${escapeHtml(estimatorDisplay)}</p>
+        <span class="overview-line-label">Reviewer</span>
+        <p class="overview-line-val">${escapeHtml(reviewerDisplay)}</p>
         <span class="overview-line-label">Address</span>
         <p class="overview-line-val">${escapeHtml(addressDisplay)}</p>
         <span class="overview-line-label">Due Date</span>

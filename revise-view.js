@@ -274,6 +274,9 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview) {
     </div>
   `;
 
+  const estimatorDisplay = session.ownerEstimatorName || session.ownerEstimatorId || "—";
+  const reviewerDisplay = session.assignedReviewerName || session.assignedReviewerId || "—";
+
   const overviewHtml = `
     <div id="overviewCard" class="overview-card">
       <div class="overview-header-row">
@@ -282,6 +285,10 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview) {
       </div>
       <h1 class="overview-title">${escapeHtml(session.projectName)}</h1>
       <div class="overview-lines">
+        <span class="overview-line-label">Estimator</span>
+        <span class="overview-line-val">${escapeHtml(estimatorDisplay)}</span>
+        <span class="overview-line-label">Reviewer</span>
+        <span class="overview-line-val">${escapeHtml(reviewerDisplay)}</span>
         <span class="overview-line-label">Address</span>
         <span class="overview-line-val">${escapeHtml(session.projectAddress || "—")}</span>
         <span class="overview-line-label">GC(s)</span>
