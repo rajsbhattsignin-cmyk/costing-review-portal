@@ -210,6 +210,14 @@ function appendIncExcNotesToTarget(targetTextareaId, headingLabel) {
   ta.value = existing ? `${existing}\n${line}` : line;
 }
 
+function revertReviseDraftToBaseline() {
+  if (revisePreviewSnapshot || !reviseBaseline) return;
+  reviseDraftSession = cloneReviseSession(reviseBaseline);
+  reviseActiveEditKey = null;
+  showToast("Reverted draft back to original quote.");
+  paintReviseView(false);
+}
+
 function openLastRevisionPreview() {
   if (!reviseLastSavedDraft) {
     showToast("No saved revision draft yet.", true);
@@ -594,15 +602,18 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview) {
     `;
   }).join("");
 
+  const hasLineItemChanges = (diff.editedProducts > 0) || (diff.addedProducts > 0) || (diff.addedAddOns > 0);
   const submitBoxHtml = isPreview ? "" : `
     <div class="overview-card" style="margin-top:10px;">
       <label class="overview-line-label" for="reviseNotesInput" style="display:block; margin-bottom:6px;">Revision Notes</label>
       <textarea id="reviseNotesInput" placeholder="Summarize why waste %, rates, or new items changed..."></textarea>
       <div class="modal-actions">
         <button type="button" class="btn btn-reject" onclick="submitReviseDecisionFromView('rejected')">✕ Reject</button>
+        ${hasLineItemChanges ? `<button type="button" class="btn btn-ghost" onclick="revertReviseDraftToBaseline()">Revert Draft</button>` : ""}
         <button type="button" class="btn btn-revise" onclick="submitReviseCosting()">✉ Request Revision</button>
-        <button type="button" class="btn btn-approve" onclick="openApproveModal()">✓ Approve</button>
+        <button type="button" class="btn btn-approve" ${hasLineItemChanges ? `disabled style="opacity:0.45; cursor:not-allowed;" title="Line items edited — click Request Revision to send changes, or Revert Draft to Approve."` : ""} onclick="openApproveModal()">✓ Approve</button>
       </div>
+      ${hasLineItemChanges ? `<div class="sub" style="margin-top:6px; text-align:right;">Line items edited — click <strong>Request Revision</strong> to send changes, or <strong>Revert Draft</strong> to Approve.</div>` : ""}
     </div>
   `;
 
