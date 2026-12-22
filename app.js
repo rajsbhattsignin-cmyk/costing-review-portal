@@ -30,9 +30,6 @@ function syncReviseTopbarActions() {
     return;
   }
 
-  const parts = hash.replace(/^#/, "").split("/").filter(Boolean);
-  const reviewId = decodeURIComponent(parts[1] || activeSession?.reviewId || "");
-
   if (!slot) {
     slot = document.createElement("div");
     slot.id = "reviseTopbarActions";
@@ -43,7 +40,7 @@ function syncReviseTopbarActions() {
     topbar.appendChild(slot);
   }
 
-  slot.innerHTML = `<button type="button" class="btn btn-ghost" onclick="location.hash='#/review/${encodeURIComponent(reviewId)}'">← Back to Review</button>`;
+  slot.innerHTML = `<button type="button" class="btn btn-ghost" onclick="location.hash='#/queue'">← Queue</button>`;
 }
 
 function showToast(msg, isError = false) {
@@ -185,44 +182,7 @@ async function renderQueue() {
 }
 
 async function renderReview(reviewId, reloadFromServer = true) {
-  const root = document.getElementById("viewRoot");
-  if (!root) return;
-  const footer = document.getElementById("reviewFooter");
-  const subtitle = document.getElementById("modeSubtitle");
-
-  if (reloadFromServer || !activeSession) {
-    if (footer) footer.style.display = "none";
-    if (subtitle) subtitle.textContent = "Loading quote...";
-    root.innerHTML = `<div class="empty-state">Loading quote breakdown...</div>`;
-
-    try {
-      activeSession = await fetchReview(reviewId);
-      expandedProductIds.clear();
-      if (activeSession && Array.isArray(activeSession.products)) {
-        activeSession.products.forEach(p => expandedProductIds.add(p.id));
-      }
-    } catch (err) {
-      root.innerHTML = `<div class="empty-state">Failed to load quote: ${escapeHtml(err.message)}</div>`;
-      return;
-    }
-  }
-
-  if (!activeSession) {
-    if (footer) footer.style.display = "none";
-    root.innerHTML = `<div class="empty-state">Quote <strong>${escapeHtml(reviewId)}</strong> not found.</div>`;
-    return;
-  }
-
-  if (footer) footer.style.display = "block";
-  if (subtitle) subtitle.textContent = `← Queue  •  ${activeSession.projectName}`;
-  syncReviseTopbarActions();
-
-  const calc = computeTotals(activeSession, activeSession.marginPercent);
-  root.innerHTML = buildReviewHtml(activeSession, calc, expandedProductIds);
-  requestAnimationFrame(() => {
-    syncStickyMarginState();
-    syncMobileTopbarVisibility();
-  });
+  location.replace(`#/revise/${encodeURIComponent(reviewId)}`);
 }
 
 function openApproveModal() {
@@ -238,7 +198,7 @@ function openApproveModal() {
   if (marginNoteEl) {
     marginNoteEl.textContent = `Note: Any changes made to Margin % here (${calc.marginPct}%, preview sales ${fmtMoney(calc.totalSales)}) are strictly for reviewing and value-engineering the quoted totals—they are NOT applied to the underlying costing.`;
   }
-  if (input) input.value = activeSession.overallComment || "";
+  if (input) input.value = activeSession.approvalNotes || activeSession.overallComment || "";
   if (statusEl) statusEl.textContent = "Approval notes (optional)";
   if (modal) modal.classList.add("open");
 }
@@ -252,6 +212,7 @@ function closeApproveModal() {
 async function confirmApproveSubmission() {
   const input = document.getElementById("approveNotesInput");
   if (activeSession && input) {
+    activeSession.approvalNotes = input.value;
     activeSession.overallComment = input.value;
   }
   closeApproveModal();
@@ -275,9 +236,9 @@ async function submitReview(newStatus) {
     showToast(newStatus === "approved"
       ? "Approved & signal sent to app!"
       : "Rejected & reasons/signal sent to app!");
-    await renderReview(activeSession.reviewId, false);
+    await renderRevise(activeSession.reviewId);
   } catch (err) {
-    await renderReview(activeSession.reviewId, false);
+    await renderRevise(activeSession.reviewId);
     showToast(`Save failed: ${err.message}`, true);
   }
 }
@@ -359,9 +320,7 @@ async function render() {
 
   const hash = (location.hash || "#/queue").replace(/^#/, "");
   const parts = hash.split("/").filter(Boolean);
-  if (parts[0] === "review" && parts[1]) {
-    await renderReview(decodeURIComponent(parts[1]), true);
-  } else if (parts[0] === "revise" && parts[1]) {
+  if ((parts[0] === "review" || parts[0] === "revise") && parts[1]) {
     await renderRevise(decodeURIComponent(parts[1]));
   } else {
     await renderQueue();

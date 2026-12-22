@@ -99,6 +99,9 @@ function cloneReviseSession(session) {
 
   return {
     ...session,
+    inclusionsExclusions: Array.isArray(session.inclusionsExclusions)
+      ? session.inclusionsExclusions.map(item => ({ ...item }))
+      : [],
     products
   };
 }
@@ -207,13 +210,19 @@ function appendRevisionHistoryLocal(reviewId, entry) {
 async function saveLastRevisionDraft(session, baselineSession, draftSession, notes) {
   const savedAt = new Date().toISOString();
   const summary = buildRevisionDiffSummary(baselineSession, draftSession.products, notes);
+  const inclusionsExclusions = Array.isArray(draftSession.inclusionsExclusions)
+    ? draftSession.inclusionsExclusions.map(item => ({ ...item }))
+    : [];
   const record = {
     reviewId: session.reviewId,
+    ownerEstimatorId: session.ownerEstimatorId || "",
+    assignedReviewerId: session.assignedReviewerId || "",
     projectId: session.projectId,
     projectName: session.projectName,
     marginPercent: draftSession.marginPercent,
     savedAt,
     notes: String(notes || "").trim(),
+    inclusionsExclusions,
     summary,
     products: cloneReviseSession(draftSession).products
   };
@@ -268,7 +277,7 @@ async function fetchRevisionHistory(reviewId) {
   return { entries: localHistory, lastDraft: localLastDraft };
 }
 
-async function postRevisionSubmission(session, baselineSession, revisedProducts, revisionNotes) {
+async function postRevisionSubmission(session, baselineSession, revisedProducts, revisionNotes, inclusionsExclusions = null) {
   const reviewedAt = new Date().toISOString();
   const revisionId = `rev-${Date.now()}`;
   const revisionSummary = buildRevisionDiffSummary(baselineSession, revisedProducts, revisionNotes);
@@ -302,9 +311,14 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
     totalProfit: calc.totalProfit,
     totalSales: calc.totalSales
   };
+  const resolvedIncExc = Array.isArray(inclusionsExclusions)
+    ? inclusionsExclusions
+    : (Array.isArray(session.inclusionsExclusions) ? session.inclusionsExclusions : []);
 
   const payload = {
     reviewId: session.reviewId,
+    ownerEstimatorId: session.ownerEstimatorId || "",
+    assignedReviewerId: session.assignedReviewerId || "",
     projectId: session.projectId,
     projectName: session.projectName,
     marginPercent: session.marginPercent,
@@ -316,6 +330,8 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
     reviewedAt,
     overallComment: String(revisionNotes || "").trim(),
     revisionNotes: String(revisionNotes || "").trim(),
+    reviewerNotes: String(revisionNotes || "").trim(),
+    inclusionsExclusions: resolvedIncExc,
     revisionSummary,
     revisedProducts: enrichedProducts,
     reviewSignal: {
@@ -343,6 +359,7 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
     submittedAt: reviewedAt,
     status: "SUBMITTED",
     notes: String(revisionNotes || "").trim(),
+    inclusionsExclusions: resolvedIncExc,
     summary: revisionSummary,
     products: enrichedProducts
   };

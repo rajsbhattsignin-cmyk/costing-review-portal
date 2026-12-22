@@ -4,6 +4,7 @@ let reviseActiveEditKey = null;
 let reviseHistoryEntries = [];
 let reviseLastSavedDraft = null;
 let revisePreviewSnapshot = null;
+let reviseOpenCommentIndex = null;
 
 function openReviseView() {
   if (!activeSession) return;
@@ -145,6 +146,60 @@ function formatRevisionTimestamp(iso) {
   return d.toLocaleString();
 }
 
+function normalizeIncExcItems(items) {
+  if (!Array.isArray(items)) return [];
+  return items.map((item, idx) => {
+    const rawState = String(item?.state || item?.status || item?.type || "neutral").toLowerCase();
+    const state = rawState === "included" || rawState === "include"
+      ? "included"
+      : (rawState === "excluded" || rawState === "exclude" ? "excluded" : "neutral");
+    return {
+      id: String(item?.id || `inc-exc-${idx + 1}`),
+      text: String(item?.text || item?.label || item?.description || "").trim(),
+      state,
+      comment: String(item?.comment || item?.note || "").trim()
+    };
+  }).filter(x => x.text);
+}
+
+function setIncExcState(idx, state) {
+  if (revisePreviewSnapshot || !reviseDraftSession) return;
+  const list = normalizeIncExcItems(reviseDraftSession.inclusionsExclusions);
+  if (!list[idx]) return;
+  list[idx].state = state;
+  reviseDraftSession.inclusionsExclusions = list;
+  paintReviseView(false);
+}
+
+function toggleIncExcComment(idx) {
+  if (revisePreviewSnapshot) return;
+  reviseOpenCommentIndex = reviseOpenCommentIndex === idx ? null : idx;
+  paintReviseView(false);
+}
+
+function updateIncExcComment(idx, value) {
+  if (revisePreviewSnapshot || !reviseDraftSession) return;
+  const list = normalizeIncExcItems(reviseDraftSession.inclusionsExclusions);
+  if (!list[idx]) return;
+  list[idx].comment = String(value || "");
+  reviseDraftSession.inclusionsExclusions = list;
+}
+
+function appendIncExcCommentsToNotes(targetTextareaId) {
+  const list = normalizeIncExcItems(reviseDraftSession?.inclusionsExclusions);
+  const lines = list
+    .filter(x => x.comment && x.comment.trim())
+    .map(x => `[${x.state.toUpperCase()}] ${x.text}: ${x.comment.trim()}`);
+  if (!lines.length) return;
+
+  const ta = document.getElementById(targetTextareaId);
+  if (!ta) return;
+  const existing = String(ta.value || "");
+  const missing = lines.filter(line => !existing.includes(line));
+  if (!missing.length) return;
+  ta.value = existing ? `${existing}\n${missing.join("\n")}` : missing.join("\n");
+}
+
 function openLastRevisionPreview() {
   if (!reviseLastSavedDraft) {
     showToast("No saved revision draft yet.", true);
@@ -155,6 +210,7 @@ function openLastRevisionPreview() {
     timestamp: reviseLastSavedDraft.savedAt,
     marginPercent: reviseLastSavedDraft.marginPercent ?? reviseDraftSession.marginPercent,
     notes: reviseLastSavedDraft.notes || "",
+    inclusionsExclusions: normalizeIncExcItems(reviseLastSavedDraft.inclusionsExclusions),
     products: cloneReviseSession({
       ...reviseDraftSession,
       products: reviseLastSavedDraft.products || []
@@ -172,10 +228,25 @@ function openHistoryRevisionPreview(revisionId) {
     timestamp: entry.submittedAt,
     marginPercent: entry.marginPercent ?? reviseDraftSession.marginPercent,
     notes: entry.notes || "",
+    inclusionsExclusions: normalizeIncExcItems(entry.inclusionsExclusions),
     products: cloneReviseSession({
       ...reviseDraftSession,
       products: entry.products || []
     }).products
+  };
+  reviseActiveEditKey = null;
+  paintReviseView(false);
+}
+
+function openReceivedBaselinePreview() {
+  if (!reviseBaseline) return;
+  revisePreviewSnapshot = {
+    source: "RECEIVED",
+    timestamp: reviseBaseline.sentAt || "",
+    marginPercent: reviseBaseline.marginPercent ?? 18,
+    notes: "Original estimator package as received.",
+    inclusionsExclusions: normalizeIncExcItems(reviseBaseline.inclusionsExclusions),
+    products: cloneReviseSession(reviseBaseline).products
   };
   reviseActiveEditKey = null;
   paintReviseView(false);
@@ -189,6 +260,7 @@ function closeRevisionPreview() {
 function loadPreviewIntoDraft() {
   if (!revisePreviewSnapshot || !reviseDraftSession) return;
   reviseDraftSession.marginPercent = revisePreviewSnapshot.marginPercent;
+  reviseDraftSession.inclusionsExclusions = normalizeIncExcItems(revisePreviewSnapshot.inclusionsExclusions);
   reviseDraftSession.products = cloneReviseSession({
     ...reviseDraftSession,
     products: revisePreviewSnapshot.products || []
@@ -252,6 +324,16 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview) {
     </div>
   `;
 
+  const receivedRowHtml = reviseBaseline ? `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap;">
+      <div>
+        <div class="item-title">${escapeHtml(formatRevisionTimestamp(reviseBaseline.sentAt))} · <span class="badge badge-pending">RECEIVED</span></div>
+        <div class="item-sub">Original estimator package (${(reviseBaseline.products || []).length} items · ${escapeHtml(reviseBaseline.marginPercent ?? 18)}% margin)</div>
+      </div>
+      <button type="button" class="btn btn-ghost" onclick="openReceivedBaselinePreview()">View</button>
+    </div>
+  ` : "";
+
   const historyRowsHtml = reviseHistoryEntries.length
     ? reviseHistoryEntries.map(entry => `
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap;">
@@ -270,9 +352,37 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview) {
         <span class="overview-eyebrow">Submitted Revision History (${reviseHistoryEntries.length})</span>
         <span class="sub">${reviseLastSavedDraft ? `Last saved: ${escapeHtml(formatRevisionTimestamp(reviseLastSavedDraft.savedAt))}` : "No saved draft"}</span>
       </div>
-      <div style="margin-top:6px;">${historyRowsHtml}</div>
+      <div style="margin-top:6px;">${historyRowsHtml}${receivedRowHtml}</div>
     </div>
   `;
+
+  const incExcItems = normalizeIncExcItems(session.inclusionsExclusions);
+  const incExcHtml = incExcItems.length ? `
+    <div style="margin-top:10px; border-top:1px solid var(--border-subtle); padding-top:8px;">
+      <div class="overview-eyebrow" style="margin-bottom:6px;">Inclusions &amp; Exclusions</div>
+      ${incExcItems.map((item, idx) => {
+        const isOpen = !isPreview && reviseOpenCommentIndex === idx;
+        return `
+          <div style="padding:5px 0; border-top:1px solid var(--border-subtle);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span class="item-title">${escapeHtml(item.text)}</span>
+              <div style="display:flex; align-items:center; gap:4px;">
+                <button type="button" class="btn ${item.state === "included" ? "btn-approve" : "btn-ghost"}" ${isPreview ? "disabled" : ""} onclick="setIncExcState(${idx}, 'included')">Included</button>
+                <button type="button" class="btn ${item.state === "excluded" ? "btn-reject" : "btn-ghost"}" ${isPreview ? "disabled" : ""} onclick="setIncExcState(${idx}, 'excluded')">Excluded</button>
+                <button type="button" class="btn ${item.state === "neutral" ? "btn-revise" : "btn-ghost"}" ${isPreview ? "disabled" : ""} onclick="setIncExcState(${idx}, 'neutral')">N/A</button>
+                ${isPreview ? "" : `<button type="button" class="btn btn-ghost" title="Item comment" onclick="toggleIncExcComment(${idx})">💬</button>`}
+              </div>
+            </div>
+            ${isOpen ? `
+              <div style="margin-top:6px;">
+                <input class="revise-input" type="text" value="${escapeHtml(item.comment)}" placeholder="Note for this item (auto-appends on submit/approve)..." oninput="updateIncExcComment(${idx}, this.value)" />
+              </div>
+            ` : (item.comment ? `<div class="item-sub" style="margin-top:3px;">Note: ${escapeHtml(item.comment)}</div>` : "")}
+          </div>
+        `;
+      }).join("")}
+    </div>
+  ` : "";
 
   const estimatorDisplay = session.ownerEstimatorName || session.ownerEstimatorId || "—";
   const reviewerDisplay = session.assignedReviewerName || session.assignedReviewerId || "—";
@@ -302,6 +412,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview) {
         <span class="overview-line-label">Addendum Notes</span>
         <span class="overview-line-val">${escapeHtml(session.addendumRevisionNotes || "—")}</span>
       </div>
+      ${incExcHtml}
     </div>
   `;
 
@@ -350,7 +461,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview) {
     const wastePct = Math.round((Number(p.wasteRatio) || 0) * 10000) / 100;
     const unit = escapeHtml(p.unit || "EA");
     const takeoffRounded = Math.round((Number(p.takeoffQty) || 0) * 100) / 100;
-    const orderDisplay = formatRevisionTimestamp ? formatReviseOrderQtyDisplay(p) : `${p.orderQty} ${unit}`;
+    const orderDisplay = formatReviseOrderQtyDisplay(p);
 
     const descHtml = p.isNew
       ? renderReviseSlot(`prod:${pIdx}:description`, escapeHtml(p.description), p.description, "text")
@@ -474,7 +585,9 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview) {
       <label class="overview-line-label" for="reviseNotesInput" style="display:block; margin-bottom:6px;">Revision Notes</label>
       <textarea id="reviseNotesInput" placeholder="Summarize why waste %, rates, or new items changed..."></textarea>
       <div class="modal-actions">
+        <button type="button" class="btn btn-reject" onclick="submitReviseDecisionFromView('rejected')">✕ Reject</button>
         <button type="button" class="btn btn-revise" onclick="submitReviseCosting()">✉ Request Revision</button>
+        <button type="button" class="btn btn-approve" onclick="openApproveModal()">✓ Approve</button>
       </div>
     </div>
   `;
@@ -511,6 +624,7 @@ function paintReviseView(focusEditor = false) {
     ? {
         ...reviseDraftSession,
         marginPercent: revisePreviewSnapshot.marginPercent,
+        inclusionsExclusions: revisePreviewSnapshot.inclusionsExclusions,
         products: revisePreviewSnapshot.products
       }
     : reviseDraftSession;
@@ -556,6 +670,7 @@ async function renderRevise(reviewId) {
     reviseDraftSession = cloneReviseSession(activeSession);
     reviseActiveEditKey = null;
     revisePreviewSnapshot = null;
+    reviseOpenCommentIndex = null;
 
     const historyData = await fetchRevisionHistory(reviewId);
     reviseHistoryEntries = historyData.entries || [];
@@ -636,6 +751,19 @@ function addReviseProductBlock() {
   paintReviseView(false);
 }
 
+async function submitReviseDecisionFromView(status) {
+  if (!activeSession || !reviseDraftSession) return;
+  appendIncExcCommentsToNotes("reviseNotesInput");
+  const notes = document.getElementById("reviseNotesInput")?.value || "";
+  activeSession.marginPercent = reviseDraftSession.marginPercent;
+  activeSession.inclusionsExclusions = normalizeIncExcItems(reviseDraftSession.inclusionsExclusions);
+  activeSession.overallComment = notes;
+  if (status === "approved") activeSession.approvalNotes = notes;
+  else activeSession.revisionNotes = notes;
+  activeSession.reviewerNotes = notes;
+  await submitReview(status);
+}
+
 async function submitReviseCosting() {
   if (revisePreviewSnapshot) return;
   if (!activeSession || !reviseBaseline || !reviseDraftSession) return;
@@ -645,16 +773,21 @@ async function submitReviseCosting() {
     reviseDraftSession.marginPercent = syncedMargin;
     activeSession.marginPercent = syncedMargin;
   }
+  appendIncExcCommentsToNotes("reviseNotesInput");
   const notes = document.getElementById("reviseNotesInput")?.value || "";
+  const incExc = normalizeIncExcItems(reviseDraftSession.inclusionsExclusions);
 
   try {
-    await postRevisionSubmission(activeSession, reviseBaseline, reviseDraftSession.products, notes);
+    await postRevisionSubmission(activeSession, reviseBaseline, reviseDraftSession.products, notes, incExc);
     activeSession.status = "revised";
+    activeSession.inclusionsExclusions = incExc;
+    activeSession.revisionNotes = notes;
+    activeSession.reviewerNotes = notes;
     const historyData = await fetchRevisionHistory(activeSession.reviewId);
     reviseHistoryEntries = historyData.entries || [];
     reviseLastSavedDraft = historyData.lastDraft || reviseLastSavedDraft;
     showToast("Revision sent to app notification panel!");
-    location.hash = `#/review/${encodeURIComponent(activeSession.reviewId)}`;
+    await renderRevise(activeSession.reviewId);
   } catch (err) {
     showToast(`Revision failed: ${err.message}`, true);
   }

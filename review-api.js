@@ -138,6 +138,8 @@ function normalizeSession(raw) {
   return {
     reviewId,
     projectId: reviewId,
+    ownerEstimatorId: String(raw.ownerEstimatorId || ""),
+    assignedReviewerId: String(raw.assignedReviewerId || ""),
     projectName,
     projectAddress,
     gcName: parseGcList(gcRaw).join(" | "),
@@ -145,11 +147,17 @@ function normalizeSession(raw) {
     designerName,
     scopeNotes,
     addendumRevisionNotes: addendumNotes,
+    inclusionsExclusions: Array.isArray(raw.inclusionsExclusions)
+      ? raw.inclusionsExclusions
+      : (Array.isArray(raw.baselineInclusionsExclusions) ? raw.baselineInclusionsExclusions : []),
     marginPercent,
     status,
     sentAt: raw.sentAt || raw.SavedAtUtc || "",
     reviewedAt: raw.reviewedAt || "",
     overallComment: String(raw.overallComment || ""),
+    approvalNotes: String(raw.approvalNotes || ""),
+    revisionNotes: String(raw.revisionNotes || ""),
+    reviewerNotes: String(raw.reviewerNotes || ""),
     products
   };
 }
@@ -182,6 +190,19 @@ async function fetchReview(id) {
   return normalizeSession(raw);
 }
 
+async function fetchReviewPayload(id, { estimatorId = "", reviewerId = "" } = {}) {
+  const params = new URLSearchParams({ id });
+  if (estimatorId) params.set("estimatorId", estimatorId);
+  if (reviewerId) params.set("reviewerId", reviewerId);
+  const res = await fetch(`${RELAY_BASE_URL}/api/review/payload?${params.toString()}`, {
+    headers: typeof authHeaders === "function" ? authHeaders() : {}
+  });
+  if (res.status === 401 && typeof handleAuthFailure === "function") handleAuthFailure(401);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Review payload request failed (${res.status})`);
+  return await res.json();
+}
+
 async function postReviewSubmission(session) {
   const productComments = (session.products || [])
     .filter(p => p.comment && p.comment.trim())
@@ -192,8 +213,24 @@ async function postReviewSubmission(session) {
       comment: p.comment.trim()
     }));
 
+  const commentText = String(session.overallComment || "").trim();
+  const approvalNotes = String(
+    session.approvalNotes || (session.status === "approved" ? commentText : "")
+  ).trim();
+  const revisionNotes = String(
+    session.revisionNotes || (session.status === "revised" ? commentText : "")
+  ).trim();
+  const reviewerNotes = String(
+    session.reviewerNotes ||
+    (session.status === "approved" ? approvalNotes : revisionNotes) ||
+    commentText
+  ).trim();
+
   const signalPayload = {
     ...session,
+    approvalNotes,
+    revisionNotes,
+    reviewerNotes,
     reviewSignal: {
       reviewId: session.reviewId,
       projectId: session.projectId,
@@ -202,9 +239,12 @@ async function postReviewSubmission(session) {
       decisionLabel: session.status === "approved" ? "APPROVED" : "REJECTED",
       decidedAt: session.reviewedAt,
       marginPercent: session.marginPercent,
-      overallComment: String(session.overallComment || "").trim(),
+      overallComment: commentText,
+      approvalNotes,
+      revisionNotes,
+      reviewerNotes,
       productComments,
-      hasReasons: Boolean((session.overallComment && session.overallComment.trim()) || productComments.length > 0),
+      hasReasons: Boolean(commentText || productComments.length > 0),
       notifyTarget: "notification_panel"
     }
   };
@@ -274,19 +314,24 @@ function buildRevisionDiffSummary(baseline, revisedProducts, notes) {
   };
 }
 
-async function postRevisionSubmission(session, baselineSession, revisedProducts, revisionNotes) {
+async function postRevisionSubmission(session, baselineSession, revisedProducts, revisionNotes, inclusionsExclusions = null) {
   const reviewedAt = new Date().toISOString();
   const revisionSummary = buildRevisionDiffSummary(baselineSession, revisedProducts, revisionNotes);
+  const notesText = String(revisionNotes || "").trim();
 
   const payload = {
     reviewId: session.reviewId,
+    ownerEstimatorId: session.ownerEstimatorId || "",
+    assignedReviewerId: session.assignedReviewerId || "",
     projectId: session.projectId,
     projectName: session.projectName,
     marginPercent: session.marginPercent,
     status: "revised",
     reviewedAt,
-    overallComment: String(revisionNotes || "").trim(),
-    revisionNotes: String(revisionNotes || "").trim(),
+    overallComment: notesText,
+    revisionNotes: notesText,
+    reviewerNotes: notesText,
+    ...(Array.isArray(inclusionsExclusions) ? { inclusionsExclusions } : {}),
     revisionSummary,
     revisedProducts,
     reviewSignal: {

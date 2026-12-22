@@ -1,6 +1,7 @@
 function statusBadge(status) {
   if (status === "approved") return `<span class="badge badge-approved">APPROVED</span>`;
   if (status === "rejected") return `<span class="badge badge-rejected">REJECTED</span>`;
+  if (status === "revised") return `<span class="badge badge-revised">REVISED</span>`;
   return `<span class="badge badge-pending">TO REVIEW</span>`;
 }
 
@@ -44,7 +45,7 @@ function buildQueueHtml(pending, done, visible, tab) {
     ${visible.length === 0 ? `
       <div class="empty-state">No quotes in <strong>${tab === "pending" ? "Left to Review" : "Done"}</strong>.</div>
     ` : visible.map(item => `
-      <div class="product-card" style="cursor:pointer; margin-bottom:8px;" onclick="location.hash='#/review/${encodeURIComponent(item.reviewId)}'">
+      <div class="product-card" style="cursor:pointer; margin-bottom:8px;" onclick="location.hash='#/revise/${encodeURIComponent(item.reviewId)}'">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
           <div style="min-width:0;">
             <div style="font-weight:700; font-size:12.5px; color:var(--teal); overflow-wrap:anywhere;">${escapeHtml(item.projectName)}</div>
