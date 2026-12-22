@@ -151,9 +151,12 @@ function normalizeIncExcItems(items) {
   if (!Array.isArray(items)) return [];
   return items.map((item, idx) => {
     const rawState = String(item?.state || item?.status || item?.type || "neutral").toLowerCase();
-    const state = rawState === "included" || rawState === "include"
-      ? "included"
-      : (rawState === "excluded" || rawState === "exclude" ? "excluded" : "neutral");
+    const state =
+      rawState === "included" || rawState === "include" || rawState === "tick" || rawState === "checked" || rawState === "true"
+        ? "included"
+        : (rawState === "excluded" || rawState === "exclude" || rawState === "cross" || rawState === "unchecked" || rawState === "false"
+          ? "excluded"
+          : "neutral");
     const label = String(item?.label || item?.title || item?.name || item?.text || item?.description || "").trim();
     const id = String(item?.id || item?.key || `inc-exc-${idx + 1}`).trim();
     const looksLikeGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(label);
