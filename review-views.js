@@ -13,6 +13,20 @@ function renderGcChipsHtml(rawGc) {
   return gcs.map(gc => `<span class="gc-chip">${escapeHtml(gc)}</span>`).join("");
 }
 
+function formatReceivedTimestamp(item) {
+  const raw = item?.sentAt || item?.updatedAt || "";
+  if (!raw) return "Received: Unknown";
+  const dt = new Date(raw);
+  if (Number.isNaN(dt.getTime())) return `Received: ${raw}`;
+  return `Received: ${dt.toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit"
+  })}`;
+}
+
 function buildQueueHtml(pending, done, visible, tab) {
   const authUser = typeof getAuthUser === "function" ? getAuthUser() : null;
   const role = String(authUser?.role || "").toLowerCase();
@@ -54,6 +68,7 @@ function buildQueueHtml(pending, done, visible, tab) {
   Estimator: <span style="color:var(--text); font-weight:600;">${escapeHtml(item.ownerEstimatorName || item.ownerEstimatorId || "Unknown")}</span>
   · Reviewer: <span style="color:var(--text); font-weight:600;">${escapeHtml(item.assignedReviewerName || item.assignedReviewerId || "Unassigned")}</span>
 </div>
+            <div class="sub" style="margin-top:2px;">${escapeHtml(formatReceivedTimestamp(item))}</div>
           </div>
           <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
             ${statusBadge(item.status)}

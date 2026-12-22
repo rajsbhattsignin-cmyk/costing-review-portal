@@ -4,7 +4,8 @@ let reviseActiveEditKey = null;
 let reviseHistoryEntries = [];
 let reviseLastSavedDraft = null;
 let revisePreviewSnapshot = null;
-let reviseOpenCommentIndex = null;
+let reviseSectionNotesOpen = false;
+let reviseSectionNotesText = "";
 
 function openReviseView() {
   if (!activeSession) return;
@@ -153,51 +154,57 @@ function normalizeIncExcItems(items) {
     const state = rawState === "included" || rawState === "include"
       ? "included"
       : (rawState === "excluded" || rawState === "exclude" ? "excluded" : "neutral");
+    const label = String(item?.label || item?.title || item?.name || item?.text || item?.description || "").trim();
+    const id = String(item?.id || item?.key || `inc-exc-${idx + 1}`).trim();
+    const looksLikeGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(label);
+    const text = label && !looksLikeGuid ? label : (label || id);
     return {
-      id: String(item?.id || `inc-exc-${idx + 1}`),
-      text: String(item?.text || item?.label || item?.description || "").trim(),
+      id,
+      text,
       state,
       comment: String(item?.comment || item?.note || "").trim()
     };
   }).filter(x => x.text);
 }
 
-function setIncExcState(idx, state) {
+function cycleIncExcState(idx) {
   if (revisePreviewSnapshot || !reviseDraftSession) return;
   const list = normalizeIncExcItems(reviseDraftSession.inclusionsExclusions);
-  if (!list[idx]) return;
-  list[idx].state = state;
+  const current = list[idx];
+  if (!current) return;
+  const nextState =
+    current.state === "neutral" ? "included" :
+    current.state === "included" ? "excluded" : "neutral";
+  current.state = nextState;
   reviseDraftSession.inclusionsExclusions = list;
   paintReviseView(false);
 }
 
-function toggleIncExcComment(idx) {
+function toggleIncExcSectionNotes() {
   if (revisePreviewSnapshot) return;
-  reviseOpenCommentIndex = reviseOpenCommentIndex === idx ? null : idx;
+  const ta = document.getElementById("incExcSectionNotesInput");
+  if (ta) reviseSectionNotesText = String(ta.value || "");
+  reviseSectionNotesOpen = !reviseSectionNotesOpen;
   paintReviseView(false);
 }
 
-function updateIncExcComment(idx, value) {
-  if (revisePreviewSnapshot || !reviseDraftSession) return;
-  const list = normalizeIncExcItems(reviseDraftSession.inclusionsExclusions);
-  if (!list[idx]) return;
-  list[idx].comment = String(value || "");
-  reviseDraftSession.inclusionsExclusions = list;
+function updateIncExcSectionNotes(value) {
+  reviseSectionNotesText = String(value || "");
 }
 
-function appendIncExcCommentsToNotes(targetTextareaId) {
-  const list = normalizeIncExcItems(reviseDraftSession?.inclusionsExclusions);
-  const lines = list
-    .filter(x => x.comment && x.comment.trim())
-    .map(x => `[${x.state.toUpperCase()}] ${x.text}: ${x.comment.trim()}`);
-  if (!lines.length) return;
+function appendIncExcNotesToTarget(targetTextareaId, headingLabel) {
+  const note = String(
+    document.getElementById("incExcSectionNotesInput")?.value ?? reviseSectionNotesText ?? ""
+  ).trim();
+  if (!note) return;
 
   const ta = document.getElementById(targetTextareaId);
   if (!ta) return;
+
+  const line = `[Inclusions & Exclusions - ${headingLabel}] ${note}`;
   const existing = String(ta.value || "");
-  const missing = lines.filter(line => !existing.includes(line));
-  if (!missing.length) return;
-  ta.value = existing ? `${existing}\n${missing.join("\n")}` : missing.join("\n");
+  if (existing.includes(line) || existing.includes(note)) return;
+  ta.value = existing ? `${existing}\n${line}` : line;
 }
 
 function openLastRevisionPreview() {
@@ -217,6 +224,7 @@ function openLastRevisionPreview() {
     }).products
   };
   reviseActiveEditKey = null;
+  reviseSectionNotesOpen = false;
   paintReviseView(false);
 }
 
@@ -235,6 +243,7 @@ function openHistoryRevisionPreview(revisionId) {
     }).products
   };
   reviseActiveEditKey = null;
+  reviseSectionNotesOpen = false;
   paintReviseView(false);
 }
 
@@ -249,6 +258,7 @@ function openReceivedBaselinePreview() {
     products: cloneReviseSession(reviseBaseline).products
   };
   reviseActiveEditKey = null;
+  reviseSectionNotesOpen = false;
   paintReviseView(false);
 }
 
@@ -359,28 +369,29 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview) {
   const incExcItems = normalizeIncExcItems(session.inclusionsExclusions);
   const incExcHtml = incExcItems.length ? `
     <div style="margin-top:10px; border-top:1px solid var(--border-subtle); padding-top:8px;">
-      <div class="overview-eyebrow" style="margin-bottom:6px;">Inclusions &amp; Exclusions</div>
+      <div class="overview-header-row" style="margin-bottom:6px;">
+        <span class="overview-eyebrow">Inclusions &amp; Exclusions</span>
+        ${isPreview ? "" : `<button type="button" class="btn btn-ghost" onclick="toggleIncExcSectionNotes()">${reviseSectionNotesOpen ? "Hide Notes" : "Notes"}</button>`}
+      </div>
       ${incExcItems.map((item, idx) => {
-        const isOpen = !isPreview && reviseOpenCommentIndex === idx;
+        const stateSymbol = item.state === "included" ? "✓" : (item.state === "excluded" ? "✕" : "—");
+        const stateLabel = item.state === "included" ? "Included" : (item.state === "excluded" ? "Excluded" : "N/A");
+        const stateClass = item.state === "included" ? "is-checked" : (item.state === "excluded" ? "is-unchecked" : "is-indeterminate");
         return `
-          <div style="padding:5px 0; border-top:1px solid var(--border-subtle);">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-              <span class="item-title">${escapeHtml(item.text)}</span>
-              <div style="display:flex; align-items:center; gap:4px;">
-                <button type="button" class="btn ${item.state === "included" ? "btn-approve" : "btn-ghost"}" ${isPreview ? "disabled" : ""} onclick="setIncExcState(${idx}, 'included')">Included</button>
-                <button type="button" class="btn ${item.state === "excluded" ? "btn-reject" : "btn-ghost"}" ${isPreview ? "disabled" : ""} onclick="setIncExcState(${idx}, 'excluded')">Excluded</button>
-                <button type="button" class="btn ${item.state === "neutral" ? "btn-revise" : "btn-ghost"}" ${isPreview ? "disabled" : ""} onclick="setIncExcState(${idx}, 'neutral')">N/A</button>
-                ${isPreview ? "" : `<button type="button" class="btn btn-ghost" title="Item comment" onclick="toggleIncExcComment(${idx})">💬</button>`}
-              </div>
-            </div>
-            ${isOpen ? `
-              <div style="margin-top:6px;">
-                <input class="revise-input" type="text" value="${escapeHtml(item.comment)}" placeholder="Note for this item (auto-appends on submit/approve)..." oninput="updateIncExcComment(${idx}, this.value)" />
-              </div>
-            ` : (item.comment ? `<div class="item-sub" style="margin-top:3px;">Note: ${escapeHtml(item.comment)}</div>` : "")}
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 0; border-top:1px solid var(--border-subtle);">
+            <label style="display:flex; align-items:center; gap:8px; cursor:${isPreview ? "default" : "pointer"}; min-width:0; flex:1;" onclick="${isPreview ? "" : `event.preventDefault(); cycleIncExcState(${idx});`}">
+              <input type="checkbox" class="tristate-checkbox ${stateClass}" aria-checked="${item.state === "included" ? "true" : (item.state === "neutral" ? "mixed" : "false")}" ${item.state === "included" ? "checked" : ""} ${isPreview ? "disabled" : ""} />
+              <span class="item-title" style="overflow-wrap:anywhere;">${escapeHtml(item.text)}</span>
+            </label>
+            <span class="sub" style="flex-shrink:0;">${stateSymbol} ${stateLabel}</span>
           </div>
         `;
       }).join("")}
+      ${(!isPreview && reviseSectionNotesOpen) ? `
+        <div style="margin-top:8px;">
+          <textarea id="incExcSectionNotesInput" class="revise-input" rows="2" placeholder="Section note (appends to Approval or Revision notes on submit)..." oninput="updateIncExcSectionNotes(this.value)">${escapeHtml(reviseSectionNotesText)}</textarea>
+        </div>
+      ` : ""}
     </div>
   ` : "";
 
@@ -618,6 +629,8 @@ function paintReviseView(focusEditor = false) {
 
   const notesEl = document.getElementById("reviseNotesInput");
   const preservedNotes = notesEl ? notesEl.value : "";
+  const incExcNotesEl = document.getElementById("incExcSectionNotesInput");
+  if (incExcNotesEl) reviseSectionNotesText = incExcNotesEl.value;
 
   const isPreview = Boolean(revisePreviewSnapshot);
   const displaySession = isPreview
@@ -636,6 +649,11 @@ function paintReviseView(focusEditor = false) {
 
   const nextNotesEl = document.getElementById("reviseNotesInput");
   if (nextNotesEl && preservedNotes && !isPreview) nextNotesEl.value = preservedNotes;
+
+  const nextIncExcNotesEl = document.getElementById("incExcSectionNotesInput");
+  if (nextIncExcNotesEl && reviseSectionNotesOpen && !isPreview) {
+    nextIncExcNotesEl.value = reviseSectionNotesText;
+  }
 
   if (focusEditor && !isPreview) {
     const editor = root.querySelector('[data-revise-editor="1"]');
@@ -670,7 +688,8 @@ async function renderRevise(reviewId) {
     reviseDraftSession = cloneReviseSession(activeSession);
     reviseActiveEditKey = null;
     revisePreviewSnapshot = null;
-    reviseOpenCommentIndex = null;
+    reviseSectionNotesOpen = false;
+    reviseSectionNotesText = "";
 
     const historyData = await fetchRevisionHistory(reviewId);
     reviseHistoryEntries = historyData.entries || [];
@@ -753,7 +772,8 @@ function addReviseProductBlock() {
 
 async function submitReviseDecisionFromView(status) {
   if (!activeSession || !reviseDraftSession) return;
-  appendIncExcCommentsToNotes("reviseNotesInput");
+  const heading = status === "approved" ? "Approval Notes" : "Revision Notes";
+  appendIncExcNotesToTarget("reviseNotesInput", heading);
   const notes = document.getElementById("reviseNotesInput")?.value || "";
   activeSession.marginPercent = reviseDraftSession.marginPercent;
   activeSession.inclusionsExclusions = normalizeIncExcItems(reviseDraftSession.inclusionsExclusions);
@@ -773,7 +793,7 @@ async function submitReviseCosting() {
     reviseDraftSession.marginPercent = syncedMargin;
     activeSession.marginPercent = syncedMargin;
   }
-  appendIncExcCommentsToNotes("reviseNotesInput");
+  appendIncExcNotesToTarget("reviseNotesInput", "Revision Notes");
   const notes = document.getElementById("reviseNotesInput")?.value || "";
   const incExc = normalizeIncExcItems(reviseDraftSession.inclusionsExclusions);
 
