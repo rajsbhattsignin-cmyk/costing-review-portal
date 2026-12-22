@@ -50,9 +50,9 @@ function buildQueueHtml(pending, done, visible, tab) {
             <div style="font-weight:700; font-size:12.5px; color:var(--teal); overflow-wrap:anywhere;">${escapeHtml(item.projectName)}</div>
             <div class="sub" style="margin-top:2px;">Margin: <span style="color:var(--blue-soft); font-weight:600;">${escapeHtml(item.marginPercent ?? 18)}%</span></div>
             <div class="sub" style="margin-top:2px;">
-              From: <span style="color:var(--text); font-weight:600;">${escapeHtml(item.ownerEstimatorName || item.ownerEstimatorId || "Unknown")}</span>
-              → To: <span style="color:var(--text); font-weight:600;">${escapeHtml(item.assignedReviewerName || item.assignedReviewerId || "Unassigned")}</span>
-            </div>
+  Estimator: <span style="color:var(--text); font-weight:600;">${escapeHtml(item.ownerEstimatorName || item.ownerEstimatorId || "Unknown")}</span>
+  · Reviewer: <span style="color:var(--text); font-weight:600;">${escapeHtml(item.assignedReviewerName || item.assignedReviewerId || "Unassigned")}</span>
+</div>
           </div>
           <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
             ${statusBadge(item.status)}
