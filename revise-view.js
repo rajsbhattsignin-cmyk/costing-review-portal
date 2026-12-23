@@ -541,10 +541,10 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
   const canSaveRevision = !isPreview && !isReviewMode && hasSaveableRevisionChanges(diff, currentNotes);
 
   const previewBannerHtml = isPreview ? `
-    <div class="overview-card" style="border-color:var(--gold); background:#2d2a20;">
-      <div class="overview-header-row">
-        <span class="overview-eyebrow" style="color:var(--gold);">Read-Only Preview — ${escapeHtml(revisePreviewSnapshot.source)} · ${escapeHtml(formatRevisionTimestamp(revisePreviewSnapshot.timestamp))}</span>
-        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+    <div class="overview-card" style="border-color:rgba(130,154,196,0.45); background:#1d2432; text-align:center;">
+      <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
+        <span class="overview-eyebrow" style="color:#b8c7e0;">Read-Only Preview — ${escapeHtml(revisePreviewSnapshot.source)} · ${escapeHtml(formatRevisionTimestamp(revisePreviewSnapshot.timestamp))}</span>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center;">
           <button type="button" class="btn btn-revise" onclick="loadPreviewIntoDraft()">Load into Draft</button>
           <button type="button" class="btn btn-ghost" onclick="closeRevisionPreview()">Close Preview</button>
         </div>
@@ -554,11 +554,8 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
   ` : "";
 
   const reviewModeBannerHtml = (!isPreview && isReviewMode) ? `
-    <div class="overview-card" style="border-color:var(--border);">
-      <div class="overview-header-row">
-        <span class="overview-eyebrow" style="color:var(--gold);">Read-Only Review Mode</span>
-        <span class="sub">Margin % is locked — switch to Revise to edit margin or save revisions.</span>
-      </div>
+    <div class="overview-card" style="border-color:rgba(130,154,196,0.42); background:#1d2432; text-align:center;">
+      <span class="overview-eyebrow" style="color:#b8c7e0; display:block;">Read-Only Review Mode</span>
     </div>
   ` : "";
 

@@ -58,7 +58,7 @@ function syncHeaderBreadcrumb(mode = "queue", session = null) {
   if ((mode === "revise" || mode === "review") && session) {
     const name = session.projectName || session.reviewId || "";
     const meta = formatEstimateHeaderSubtitle(session);
-    if (titleEl) titleEl.textContent = name;
+    if (titleEl) titleEl.textContent = name ? `← ${name}` : "←";
     if (subtitleEl) {
       subtitleEl.textContent = meta;
       subtitleEl.style.display = meta ? "block" : "none";
@@ -279,7 +279,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
   if (footer) {
     footer.style.display = "flex";
     const revBtn = footer.querySelector(".btn-revise");
-    if (revBtn) revBtn.style.display = "none";
+    if (revBtn) revBtn.style.display = "inline-flex";
   }
   syncHeaderBreadcrumb("review", activeSession);
   syncReviseTopbarActions();
