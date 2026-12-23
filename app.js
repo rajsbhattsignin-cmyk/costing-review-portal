@@ -40,7 +40,10 @@ function syncReviseTopbarActions() {
     topbar.appendChild(slot);
   }
 
-  slot.innerHTML = `<button type="button" class="btn btn-ghost" onclick="location.hash='#/queue'">← Queue</button>`;
+  slot.innerHTML = `
+    <button type="button" class="btn btn-ghost" onclick="openCancelReviseModal()">← Review</button>
+    <button type="button" class="btn btn-ghost" onclick="location.hash='#/queue'">← Queue</button>
+  `;
 }
 
 function showToast(msg, isError = false) {

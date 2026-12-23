@@ -7,6 +7,7 @@ let revisePreviewSnapshot = null;
 let reviseSectionNotesOpen = false;
 let reviseSectionNotesText = "";
 let revisePendingPayload = null;
+let reviseCancelModalOpen = false;
 
 function isReviewRouteMode() {
   const hash = (location.hash || "#/queue").replace(/^#/, "");
@@ -315,6 +316,72 @@ async function confirmAndSubmitRevision() {
   }
 }
 
+function closeCancelReviseModal() {
+  reviseCancelModalOpen = false;
+  const backdrop = document.getElementById("cancelReviseModal");
+  if (backdrop) {
+    backdrop.classList.remove("open");
+    backdrop.remove();
+  }
+}
+
+function openCancelReviseModal() {
+  if (!activeSession) return;
+  const notes = document.getElementById("reviseNotesInput")?.value || "";
+  const diff = reviseBaseline && reviseDraftSession
+    ? buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, notes)
+    : { editedProducts: 0, addedProducts: 0, addedAddOns: 0 };
+
+  if (!hasSaveableRevisionChanges(diff, notes)) {
+    location.hash = `#/review/${encodeURIComponent(activeSession.reviewId)}`;
+    return;
+  }
+
+  closeCancelReviseModal();
+  reviseCancelModalOpen = true;
+
+  const backdrop = document.createElement("div");
+  backdrop.id = "cancelReviseModal";
+  backdrop.className = "modal-backdrop open";
+  backdrop.innerHTML = `
+    <div class="modal-card" style="border-color:var(--blue-soft);" onclick="event.stopPropagation()">
+      <div class="overview-header-row">
+        <h3 class="modal-title" style="color:var(--blue-soft); margin:0;">Leave Revise Mode?</h3>
+        <button type="button" class="btn btn-ghost" onclick="closeCancelReviseModal()">✕</button>
+      </div>
+      <div class="sub" style="margin-top:6px;">You have unsaved revision changes for <strong>${escapeHtml(activeSession.projectName || activeSession.reviewId)}</strong>. Discard or save your revision before returning to Review mode?</div>
+      <div class="modal-actions" style="margin-top:14px;">
+        <button type="button" class="btn btn-ghost" onclick="closeCancelReviseModal()">Keep Revising</button>
+        <button type="button" class="btn btn-reject" onclick="discardReviseAndReturnToReview()">Discard</button>
+        <button type="button" class="btn btn-revise" onclick="saveReviseAndReturnToReview()">Save Revision</button>
+      </div>
+    </div>
+  `;
+  backdrop.addEventListener("click", closeCancelReviseModal);
+  document.body.appendChild(backdrop);
+}
+
+function discardReviseAndReturnToReview() {
+  if (!activeSession) return;
+  closeCancelReviseModal();
+  reviseDraftSession = reviseBaseline ? cloneReviseSession(reviseBaseline) : null;
+  reviseActiveEditKey = null;
+  revisePreviewSnapshot = null;
+  location.hash = `#/review/${encodeURIComponent(activeSession.reviewId)}`;
+}
+
+async function saveReviseAndReturnToReview() {
+  if (!activeSession || !reviseBaseline || !reviseDraftSession) return;
+  const notes = document.getElementById("reviseNotesInput")?.value || "";
+  const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, notes);
+  if (hasSaveableRevisionChanges(diff, notes)) {
+    reviseLastSavedDraft = await saveLastRevisionDraft(activeSession, reviseBaseline, reviseDraftSession, notes);
+    showToast("Saved last revision snapshot (local + backup).");
+  }
+  closeCancelReviseModal();
+  location.hash = `#/review/${encodeURIComponent(activeSession.reviewId)}`;
+}
+
 function hasSaveableRevisionChanges(diff, notes) {
   const hasLineChanges =
     (diff?.editedProducts || 0) > 0 ||
@@ -484,6 +551,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
           <button type="button" class="btn btn-ghost" onclick="saveReviseDraftAction()" ${canSaveRevision ? "" : "disabled"}>Save Revision</button>
           <button type="button" class="btn btn-ghost" onclick="openLastRevisionPreview()" ${reviseLastSavedDraft ? "" : "disabled"}>View Last Revision</button>
+          <button type="button" class="btn btn-ghost" onclick="openCancelReviseModal()">Cancel Revise</button>
         </div>
       </div>
       <div class="revise-summary-strip">
@@ -761,9 +829,16 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
         <button type="button" class="btn btn-reject" onclick="submitReviseDecisionFromView('rejected')">✕ Reject</button>
         ${hasLineItemChanges ? `<button type="button" class="btn btn-ghost" onclick="revertReviseDraftToBaseline()">Revert Draft</button>` : ""}
         <button type="button" class="btn btn-revise" onclick="submitReviseCosting()">✉ Request Revision</button>
-        <button type="button" class="btn btn-approve" ${hasLineItemChanges ? `disabled style="opacity:0.45; cursor:not-allowed;" title="Line items edited — click Request Revision to send changes, or Revert Draft to Approve."` : ""} onclick="openApproveModal()">✓ Approve</button>
       </div>
-      ${hasLineItemChanges ? `<div class="sub" style="margin-top:6px; text-align:right;">Line items edited — click <strong>Request Revision</strong> to send changes, or <strong>Revert Draft</strong> to Approve.</div>` : ""}
+    </div>
+  `;
+
+  const reviseFooterHtml = isPreview ? "" : `
+    <div class="footer-bar">
+      <div class="footer-inner">
+        <button type="button" class="btn btn-ghost" onclick="openCancelReviseModal()">← Review</button>
+        <button type="button" class="btn btn-revise" onclick="submitReviseCosting()">✉ Request Revision</button>
+      </div>
     </div>
   `;
 
@@ -785,6 +860,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
     </div>
     ${cardsHtml || `<div class="empty-state">No line items in this quote.</div>`}
     ${submitBoxHtml}
+    ${reviseFooterHtml}
   `;
 }
 
@@ -856,6 +932,7 @@ async function renderRevise(reviewId) {
     reviseSectionNotesOpen = false;
     reviseSectionNotesText = "";
     closeConfirmRevisionModal();
+    closeCancelReviseModal();
 
     const historyData = await fetchRevisionHistory(reviewId);
     reviseHistoryEntries = historyData.entries || [];
