@@ -209,11 +209,8 @@ function buildReviewHtml(session, calc, expandedIds) {
   const reviewerDisplay = session.assignedReviewerName || session.assignedReviewerId || "N/A";
 
   return `
-    <div class="overview-card" style="border-color:var(--border);">
-      <div class="overview-header-row">
-        <span class="overview-eyebrow" style="color:var(--gold);">Read-Only Review Mode</span>
-        <button type="button" class="btn btn-revise" onclick="openReviseView()">Revise Costing</button>
-      </div>
+    <div class="overview-card" style="border-color:rgba(130,154,196,0.42); background:#1d2432; text-align:center;">
+      <span class="overview-eyebrow" style="color:#b8c7e0; display:block;">Read-Only Review Mode</span>
     </div>
 
     <div class="overview-card">
