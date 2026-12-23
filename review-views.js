@@ -303,9 +303,6 @@ function buildReviewHtml(session, calc, expandedIds) {
                  value="${escapeHtml(calc.marginPct)}" disabled />
         </div>
       </div>
-      <div class="margin-disclaimer">
-        Note: Any changes made to Margin % here are strictly for reviewing and value-engineering the quoted totals—they are NOT applied to the underlying costing.
-      </div>
 
       <div class="kpi-grid">
         <div class="kpi-box">
