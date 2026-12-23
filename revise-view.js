@@ -8,6 +8,15 @@ let reviseSectionNotesOpen = false;
 let reviseSectionNotesText = "";
 let revisePendingPayload = null;
 
+function isReviewRouteMode() {
+  const hash = (location.hash || "#/queue").replace(/^#/, "");
+  return hash.split("/").filter(Boolean)[0] === "review";
+}
+
+function isMarginLocked(isPreview) {
+  return Boolean(isPreview || isReviewRouteMode());
+}
+
 function openReviseView() {
   if (!activeSession) return;
   location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
@@ -32,7 +41,7 @@ function toggleAllReviseAccordions() {
 }
 
 function stepReviseMarginInput(delta) {
-  if (revisePreviewSnapshot) return;
+  if (isMarginLocked(revisePreviewSnapshot)) return;
   const input = document.getElementById("marginInput");
   if (!input || !reviseDraftSession) return;
   const current = Number(input.value) || 0;
@@ -43,7 +52,7 @@ function stepReviseMarginInput(delta) {
 }
 
 function updateReviseMarginFromInput() {
-  if (revisePreviewSnapshot) return;
+  if (isMarginLocked(revisePreviewSnapshot)) return;
   const input = document.getElementById("marginInput");
   if (!input || !reviseDraftSession) return;
   reviseDraftSession.marginPercent = Math.min(99, Math.max(0, Number(input.value) || 0));
@@ -306,6 +315,33 @@ async function confirmAndSubmitRevision() {
   }
 }
 
+function hasSaveableRevisionChanges(diff, notes) {
+  const hasLineChanges =
+    (diff?.editedProducts || 0) > 0 ||
+    (diff?.addedProducts || 0) > 0 ||
+    (diff?.addedAddOns || 0) > 0;
+
+  const baseMargin = Number(reviseBaseline?.marginPercent ?? 18);
+  const draftMargin = Number(reviseDraftSession?.marginPercent ?? baseMargin);
+  const marginChanged = Math.abs(draftMargin - baseMargin) > 1e-9;
+
+  const notesChanged = String(notes || "").trim().length > 0;
+  const incExcChanged =
+    JSON.stringify(normalizeIncExcItems(reviseDraftSession?.inclusionsExclusions)) !==
+    JSON.stringify(normalizeIncExcItems(reviseBaseline?.inclusionsExclusions));
+
+  const matchesLastDraft =
+    reviseLastSavedDraft &&
+    Math.abs(Number(reviseLastSavedDraft.marginPercent ?? draftMargin) - draftMargin) <= 1e-9 &&
+    String(reviseLastSavedDraft.notes || "").trim() === String(notes || "").trim() &&
+    JSON.stringify(normalizeIncExcItems(reviseLastSavedDraft.inclusionsExclusions)) ===
+      JSON.stringify(normalizeIncExcItems(reviseDraftSession?.inclusionsExclusions)) &&
+    JSON.stringify(reviseLastSavedDraft.products || []) ===
+      JSON.stringify(reviseDraftSession?.products || []);
+
+  return (hasLineChanges || marginChanged || notesChanged || incExcChanged) && !matchesLastDraft;
+}
+
 function revertReviseDraftToBaseline() {
   if (revisePreviewSnapshot || !reviseBaseline) return;
   reviseDraftSession = cloneReviseSession(reviseBaseline);
@@ -393,12 +429,17 @@ function loadPreviewIntoDraft() {
 async function saveReviseDraftAction() {
   if (!activeSession || !reviseBaseline || !reviseDraftSession) return;
   const notes = document.getElementById("reviseNotesInput")?.value || "";
+  const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, notes);
+  if (!hasSaveableRevisionChanges(diff, notes)) {
+    showToast("No changes to save.");
+    return;
+  }
   reviseLastSavedDraft = await saveLastRevisionDraft(activeSession, reviseBaseline, reviseDraftSession, notes);
   showToast("Saved last revision snapshot (local + backup).");
   paintReviseView(false);
 }
 
-function buildReviseHtml(session, calc, expandedIds, diff, isPreview) {
+function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNotes = "") {
   const gcChips = parseGcList(session.gcName);
   const gcChipsHtml = gcChips.length
     ? gcChips.map(g => `<span class="gc-chip">${escapeHtml(g)}</span>`).join("")
@@ -409,6 +450,10 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview) {
     statusLower === "approved" ? "badge-approved" :
     statusLower === "rejected" ? "badge-rejected" :
     statusLower === "revised" ? "badge-revised" : "badge-pending";
+
+  const isReviewMode = isReviewRouteMode();
+  const marginLocked = isMarginLocked(isPreview);
+  const canSaveRevision = !isPreview && !isReviewMode && hasSaveableRevisionChanges(diff, currentNotes);
 
   const previewBannerHtml = isPreview ? `
     <div class="overview-card" style="border-color:var(--gold); background:#2d2a20;">
@@ -423,12 +468,21 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview) {
     </div>
   ` : "";
 
+  const reviewModeBannerHtml = (!isPreview && isReviewMode) ? `
+    <div class="overview-card" style="border-color:var(--border);">
+      <div class="overview-header-row">
+        <span class="overview-eyebrow" style="color:var(--gold);">Read-Only Review Mode</span>
+        <span class="sub">Margin % is locked — switch to Revise to edit margin or save revisions.</span>
+      </div>
+    </div>
+  ` : "";
+
   const reviseBannerHtml = `
     <div class="overview-card" style="border-color:var(--blue-soft);">
       <div class="overview-header-row">
         <span class="overview-eyebrow">Revise Mode — Click Waste % or Rate to Edit (Qty Locked)</span>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-ghost" onclick="saveReviseDraftAction()">Save Revision</button>
+          <button type="button" class="btn btn-ghost" onclick="saveReviseDraftAction()" ${canSaveRevision ? "" : "disabled"}>Save Revision</button>
           <button type="button" class="btn btn-ghost" onclick="openLastRevisionPreview()" ${reviseLastSavedDraft ? "" : "disabled"}>View Last Revision</button>
         </div>
       </div>
@@ -542,10 +596,10 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview) {
           <div class="sub">Adjust to preview profit &amp; quoted sales</div>
         </div>
         <div class="margin-stepper">
-          <button type="button" class="margin-step-btn" onclick="stepReviseMarginInput(-1)" aria-label="Decrease margin" ${isPreview ? "disabled" : ""}>−</button>
+          <button type="button" class="margin-step-btn" onclick="stepReviseMarginInput(-1)" aria-label="Decrease margin" ${marginLocked ? "disabled" : ""}>−</button>
           <input id="marginInput" class="margin-input" type="number" min="0" max="99" step="0.5"
-                 value="${escapeHtml(calc.marginPct)}" oninput="updateReviseMarginFromInput()" ${isPreview ? "disabled" : ""} />
-          <button type="button" class="margin-step-btn" onclick="stepReviseMarginInput(1)" aria-label="Increase margin" ${isPreview ? "disabled" : ""}>+</button>
+                 value="${escapeHtml(calc.marginPct)}" oninput="updateReviseMarginFromInput()" ${marginLocked ? "disabled" : ""} />
+          <button type="button" class="margin-step-btn" onclick="stepReviseMarginInput(1)" aria-label="Increase margin" ${marginLocked ? "disabled" : ""}>+</button>
         </div>
       </div>
       <div class="margin-disclaimer">
@@ -715,6 +769,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview) {
 
   return `
     ${previewBannerHtml}
+    ${reviewModeBannerHtml}
     ${reviseBannerHtml}
     ${historyCardHtml}
     ${overviewHtml}
@@ -755,7 +810,7 @@ function paintReviseView(focusEditor = false) {
   const calc = computeTotals(displaySession, displaySession.marginPercent);
   const diff = buildRevisionDiffSummary(reviseBaseline, displaySession.products, preservedNotes);
 
-  root.innerHTML = buildReviseHtml(displaySession, calc, expandedProductIds, diff, isPreview);
+  root.innerHTML = buildReviseHtml(displaySession, calc, expandedProductIds, diff, isPreview, preservedNotes);
 
   const nextNotesEl = document.getElementById("reviseNotesInput");
   if (nextNotesEl && preservedNotes && !isPreview) nextNotesEl.value = preservedNotes;
@@ -899,7 +954,7 @@ async function submitReviseCosting() {
   if (revisePreviewSnapshot) return;
   if (!activeSession || !reviseBaseline || !reviseDraftSession) return;
   const marginInput = document.getElementById("marginInput");
-  if (marginInput && marginInput.value !== "") {
+  if (marginInput && marginInput.value !== "" && !isReviewRouteMode()) {
     const syncedMargin = Math.min(99, Math.max(0, Number(marginInput.value) || 0));
     reviseDraftSession.marginPercent = syncedMargin;
     activeSession.marginPercent = syncedMargin;
