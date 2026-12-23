@@ -310,14 +310,6 @@ function openApproveModal() {
   const modal = document.getElementById("approveModal");
   const input = document.getElementById("approveNotesInput");
   const statusEl = document.getElementById("stt-approve");
-  const marginNoteEl = document.getElementById("approveMarginNote");
-  const marginInput = document.getElementById("marginInput");
-  const previewMargin = marginInput ? marginInput.value : activeSession.marginPercent;
-  const calc = computeTotals(activeSession, previewMargin);
-
-  if (marginNoteEl) {
-    marginNoteEl.textContent = `Note: Any changes made to Margin % here (${calc.marginPct}%, preview sales ${fmtMoney(calc.totalSales)}) are strictly for reviewing and value-engineering the totals—they are NOT applied to the underlying costing.`;
-  }
   if (input) input.value = activeSession.approvalNotes || activeSession.overallComment || "";
   if (statusEl) statusEl.textContent = "Approval notes (optional)";
   if (modal) modal.classList.add("open");
