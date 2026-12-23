@@ -196,6 +196,29 @@ function normalizeIncExcItems(items) {
   }).filter(x => x.text);
 }
 
+function splitIncExcNotesFromText(rawNotes) {
+  const text = String(rawNotes || "");
+  if (!text.trim()) return { baseNotes: "", incExcNote: "" };
+
+  const pattern = /\[Inclusions & Exclusions - [^\]]+\]\s*([\s\S]*?)(?=\n\[Inclusions & Exclusions - |\s*$)/g;
+  const extracted = [];
+  let match;
+  while ((match = pattern.exec(text)) !== null) {
+    const part = String(match[1] || "").trim();
+    if (part && !extracted.includes(part)) extracted.push(part);
+  }
+
+  const baseNotes = text
+    .replace(/\[Inclusions & Exclusions - [^\]]+\]\s*[^\n]*/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  return {
+    baseNotes,
+    incExcNote: extracted.join("\n")
+  };
+}
+
 function isApprovedHistoryEntry(entry) {
   const status = String(entry?.status || "").trim().toLowerCase();
   return status === "approved" || status === "pre-approved" || status === "preapproved" || Boolean(entry?.wasApproved || entry?.approvedAt);
@@ -271,18 +294,21 @@ function collectRevisionNotesBreakdown() {
   const incExcNote = String(
     document.getElementById("incExcSectionNotesInput")?.value ?? reviseSectionNotesText ?? ""
   ).trim();
-  const baseRevisionNotes = String(
+  const rawBaseRevisionNotes = String(
     document.getElementById("reviseNotesInput")?.value ?? ""
   ).trim();
+  const splitBase = splitIncExcNotesFromText(rawBaseRevisionNotes);
+  const baseRevisionNotes = splitBase.baseNotes;
+  const effectiveIncExcNote = incExcNote || splitBase.incExcNote;
 
   const heading = "Revision Notes";
-  const formattedIncExc = incExcNote ? `[Inclusions & Exclusions - ${heading}] ${incExcNote}` : "";
+  const formattedIncExc = effectiveIncExcNote ? `[Inclusions & Exclusions - ${heading}] ${effectiveIncExcNote}` : "";
   const combinedNotes = [baseRevisionNotes, formattedIncExc]
     .filter(part => part && !baseRevisionNotes.includes(part))
     .join("\n");
 
   return {
-    incExcNote,
+    incExcNote: effectiveIncExcNote,
     baseRevisionNotes,
     combinedNotes
   };
@@ -577,8 +603,13 @@ function loadPreviewIntoDraft() {
     ...reviseDraftSession,
     products: revisePreviewSnapshot.products || []
   }).products;
+  const splitNotes = splitIncExcNotesFromText(revisePreviewSnapshot.notes || "");
   const notesEl = document.getElementById("reviseNotesInput");
-  if (notesEl) notesEl.value = revisePreviewSnapshot.notes || "";
+  if (notesEl) notesEl.value = splitNotes.baseNotes;
+  if (splitNotes.incExcNote) {
+    reviseSectionNotesText = splitNotes.incExcNote;
+    reviseSectionNotesOpen = true;
+  }
   reviseLoadedSourceKind = revisePreviewSnapshot.kind || "revised";
   reviseLoadedRevisionId = revisePreviewSnapshot.revisionId || "";
   revisePreviewSnapshot = null;
@@ -1112,7 +1143,8 @@ async function renderRevise(reviewId) {
       reviseLoadedRevisionId = approvedSource.revisionId || "";
     }
 
-    const carriedApprovalNotes = isApprovedPackage
+    const latestHistoryEntry = reviseHistoryEntries[0] || null;
+    const rawCarriedNotes = isApprovedPackage
       ? String(
           activeSession.approvalNotes ||
           approvedSource?.approvalNotes ||
@@ -1121,7 +1153,30 @@ async function renderRevise(reviewId) {
             : "") ||
           ""
         ).trim()
-      : "";
+      : String(
+          explicitSeed?.notes ||
+          latestHistoryEntry?.notes ||
+          reviseLastSavedDraft?.notes ||
+          activeSession.revisionNotes ||
+          activeSession.reviewerNotes ||
+          ""
+        ).trim();
+
+    const splitCarried = splitIncExcNotesFromText(rawCarriedNotes);
+    const carriedRevisionNotes = splitCarried.baseNotes;
+
+    const incExcComments = normalizeIncExcItems(reviseDraftSession.inclusionsExclusions)
+      .map(x => x.comment)
+      .filter(Boolean);
+    const carriedIncExcNotes = [
+      splitCarried.incExcNote,
+      ...incExcComments.filter(c => !splitCarried.incExcNote.includes(c))
+    ].filter(Boolean).join("\n");
+
+    if (carriedIncExcNotes) {
+      reviseSectionNotesText = carriedIncExcNotes;
+      reviseSectionNotesOpen = true;
+    }
 
     expandedProductIds.clear();
     (reviseDraftSession.products || []).forEach(p => expandedProductIds.add(p.id));
@@ -1138,10 +1193,10 @@ async function renderRevise(reviewId) {
     syncReviseTopbarActions();
     paintReviseView(false);
 
-    if (carriedApprovalNotes) {
+    if (carriedRevisionNotes) {
       const notesEl = document.getElementById("reviseNotesInput");
       if (notesEl && !notesEl.value.trim()) {
-        notesEl.value = carriedApprovalNotes;
+        notesEl.value = carriedRevisionNotes;
       }
     }
 
