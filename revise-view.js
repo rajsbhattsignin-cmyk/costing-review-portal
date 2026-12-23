@@ -560,7 +560,7 @@ async function saveReviseAndReturnToReview() {
       reviseDraftSession,
       breakdown.baseRevisionNotes,
       {
-        packageId,
+        packageId: pkgId,
         baseSourceKind: reviseLoadedSourceKind,
         baseRevisionId: reviseLoadedRevisionId,
         incExcNote: breakdown.incExcNote
@@ -757,7 +757,7 @@ async function saveReviseDraftAction() {
     reviseDraftSession,
     breakdown.baseRevisionNotes,
     {
-      packageId,
+      packageId: pkgId,
       baseSourceKind: reviseLoadedSourceKind,
       baseRevisionId: reviseLoadedRevisionId,
       incExcNote: breakdown.incExcNote
