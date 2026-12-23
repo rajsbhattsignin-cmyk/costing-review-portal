@@ -187,7 +187,11 @@ async function renderReview(reviewId, reloadFromServer = true) {
   const subtitle = document.getElementById("modeSubtitle");
   if (!root) return;
 
-  if (footer) footer.style.display = "flex";
+  if (footer) {
+    footer.style.display = "flex";
+    const revBtn = footer.querySelector(".btn-revise");
+    if (revBtn) revBtn.style.display = "none";
+  }
   if (subtitle) subtitle.textContent = "Review Quote";
   syncReviseTopbarActions();
 

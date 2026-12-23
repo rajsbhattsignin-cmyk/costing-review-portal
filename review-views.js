@@ -251,10 +251,8 @@ function buildReviewHtml(session, calc, expandedIds) {
           <div class="sub">Read-only in Review mode — click Revise Costing to adjust</div>
         </div>
         <div class="margin-stepper">
-          <button type="button" class="margin-step-btn" aria-label="Decrease Margin" disabled>−</button>
           <input id="marginInput" class="margin-input" type="number" min="0" max="99" step="0.5"
                  value="${escapeHtml(calc.marginPct)}" disabled />
-          <button type="button" class="margin-step-btn" aria-label="Increase Margin" disabled>+</button>
         </div>
       </div>
       <div class="margin-disclaimer">
