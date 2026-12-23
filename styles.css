@@ -130,6 +130,27 @@ html, body {
 
 .btn:active { transform: scale(0.98); }
 
+.btn:disabled,
+.btn.is-disabled,
+.btn-approve:disabled,
+.btn-approve.is-disabled,
+.btn-reject:disabled,
+.btn-reject.is-disabled {
+  background: #2b2e36;
+  border-color: #454954;
+  color: #7b8190;
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+  transform: none;
+}
+
+.btn:disabled:hover,
+.btn.is-disabled:hover {
+  background: #2b2e36;
+  border-color: #454954;
+}
+
 .btn-toggle-all.is-expanded {
   background: var(--teal-soft);
   border-color: var(--teal);

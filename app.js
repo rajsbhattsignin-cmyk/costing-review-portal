@@ -268,6 +268,25 @@ async function renderQueue() {
   }
 }
 
+function isSessionApproved(session) {
+  return String(session?.status || "").trim().toLowerCase() === "approved";
+}
+
+function syncReviewFooterState(session) {
+  const footer = document.getElementById("reviewFooter");
+  if (!footer) return;
+  const alreadyApproved = isSessionApproved(session);
+  const approveBtn = footer.querySelector(".btn-approve");
+  const rejectBtn = footer.querySelector(".btn-reject");
+
+  [approveBtn, rejectBtn].forEach(btn => {
+    if (!btn) return;
+    btn.disabled = alreadyApproved;
+    btn.setAttribute("aria-disabled", alreadyApproved ? "true" : "false");
+    btn.classList.toggle("is-disabled", alreadyApproved);
+  });
+}
+
 async function renderReview(reviewId, reloadFromServer = true) {
   const root = document.getElementById("viewRoot");
   const footer = document.getElementById("reviewFooter");
@@ -297,6 +316,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
   }
 
   syncHeaderBreadcrumb("review", activeSession);
+  syncReviewFooterState(activeSession);
   const calc = computeTotals(activeSession, activeSession.marginPercent);
   root.innerHTML = buildReviewHtml(activeSession, calc, expandedProductIds);
   requestAnimationFrame(() => {
@@ -306,7 +326,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
 }
 
 function openApproveModal() {
-  if (!activeSession) return;
+  if (!activeSession || isSessionApproved(activeSession)) return;
   const modal = document.getElementById("approveModal");
   const input = document.getElementById("approveNotesInput");
   const statusEl = document.getElementById("stt-approve");
@@ -335,6 +355,7 @@ async function confirmApproveSubmission() {
 
 async function submitReview(newStatus) {
   if (!activeSession) return;
+  if (isSessionApproved(activeSession)) return;
   stopVoice();
 
   const marginInput = document.getElementById("marginInput");

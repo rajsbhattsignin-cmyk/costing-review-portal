@@ -232,6 +232,11 @@ function buildReviewHtml(session, calc, expandedIds) {
   const addendumDisplay = session.addendumRevisionNotes || "N/A";
   const estimatorDisplay = session.ownerEstimatorName || session.ownerEstimatorId || "N/A";
   const reviewerDisplay = session.assignedReviewerName || session.assignedReviewerId || "N/A";
+  const approvalNotesRaw = String(
+    session.approvalNotes ||
+    (String(session.status || "").toLowerCase() === "approved" ? (session.overallComment || session.reviewerNotes || "") : "")
+  ).trim();
+  const approvalNotesDisplay = approvalNotesRaw || "N/A";
 
   const incExcItems = normalizeReviewIncExcItems(
     session.inclusionsExclusions ?? session.InclusionsExclusions ?? session.baselineInclusionsExclusions ?? []
@@ -288,6 +293,8 @@ function buildReviewHtml(session, calc, expandedIds) {
         <p class="overview-line-val">${escapeHtml(scopeDisplay)}</p>
         <span class="overview-line-label">Addendum Notes</span>
         <p class="overview-line-val">${escapeHtml(addendumDisplay)}</p>
+        <span class="overview-line-label">Approval Notes</span>
+        <p class="overview-line-val">${escapeHtml(approvalNotesDisplay)}</p>
       </div>
       ${incExcHtml}
     </div>
