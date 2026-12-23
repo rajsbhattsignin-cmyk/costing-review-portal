@@ -27,6 +27,31 @@ function formatReceivedTimestamp(item) {
   })}`;
 }
 
+function normalizeReviewIncExcItems(items) {
+  if (!Array.isArray(items)) return [];
+  return items
+    .map((item, idx) => {
+      const rawState = String(item?.state ?? item?.State ?? item?.status ?? item?.Status ?? item?.type ?? "neutral")
+        .trim()
+        .toLowerCase();
+      const state =
+        rawState === "included" || rawState === "include" || rawState === "tick" || rawState === "checked" || rawState === "true"
+          ? "included"
+          : (rawState === "excluded" || rawState === "exclude" || rawState === "cross" || rawState === "unchecked" || rawState === "false"
+            ? "excluded"
+            : "neutral");
+      const label = String(
+        item?.label ?? item?.Label ?? item?.title ?? item?.Title ?? item?.name ?? item?.Name ??
+        item?.text ?? item?.Text ?? item?.description ?? item?.Description ?? ""
+      ).trim();
+      const id = String(item?.id ?? item?.Id ?? item?.key ?? item?.Key ?? `inc-exc-${idx + 1}`).trim();
+      const looksLikeGuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(label);
+      const text = label && !looksLikeGuid ? label : (label || id);
+      return { id, text, state };
+    })
+    .filter(x => x.text);
+}
+
 function buildQueueHtml(pending, done, visible, tab) {
   const authUser = typeof getAuthUser === "function" ? getAuthUser() : null;
   const role = String(authUser?.role || "").toLowerCase();
@@ -208,6 +233,31 @@ function buildReviewHtml(session, calc, expandedIds) {
   const estimatorDisplay = session.ownerEstimatorName || session.ownerEstimatorId || "N/A";
   const reviewerDisplay = session.assignedReviewerName || session.assignedReviewerId || "N/A";
 
+  const incExcItems = normalizeReviewIncExcItems(
+    session.inclusionsExclusions ?? session.InclusionsExclusions ?? session.baselineInclusionsExclusions ?? []
+  );
+  const incExcHtml = incExcItems.length ? `
+    <div style="margin-top:10px; border-top:1px solid var(--border-subtle); padding-top:8px;">
+      <div class="overview-header-row" style="margin-bottom:6px;">
+        <span class="overview-eyebrow">Inclusions &amp; Exclusions</span>
+      </div>
+      ${incExcItems.map(item => {
+        const stateSymbol = item.state === "included" ? "✓" : (item.state === "excluded" ? "✕" : "—");
+        const stateLabel = item.state === "included" ? "Included" : (item.state === "excluded" ? "Excluded" : "N/A");
+        const stateClass = item.state === "included" ? "is-checked" : (item.state === "excluded" ? "is-unchecked" : "is-indeterminate");
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:5px 0; border-top:1px solid var(--border-subtle);">
+            <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
+              <input type="checkbox" class="tristate-checkbox ${stateClass}" aria-checked="${item.state === "included" ? "true" : (item.state === "neutral" ? "mixed" : "false")}" ${item.state === "included" ? "checked" : ""} disabled />
+              <span class="item-title" style="overflow-wrap:anywhere;">${escapeHtml(item.text)}</span>
+            </div>
+            <span class="sub" style="flex-shrink:0;">${stateSymbol} ${stateLabel}</span>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  ` : "";
+
   return `
     <div class="overview-card" style="border-color:rgba(130,154,196,0.42); background:#1d2432; text-align:center;">
       <span class="overview-eyebrow" style="color:#b8c7e0; display:block;">Read-Only Review Mode</span>
@@ -239,6 +289,7 @@ function buildReviewHtml(session, calc, expandedIds) {
         <span class="overview-line-label">Addendum Notes</span>
         <p class="overview-line-val">${escapeHtml(addendumDisplay)}</p>
       </div>
+      ${incExcHtml}
     </div>
 
     <div id="marginTotalsCard" class="margin-totals-card">
