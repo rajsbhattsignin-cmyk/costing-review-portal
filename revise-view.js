@@ -289,6 +289,7 @@ function collectRevisionNotesBreakdown() {
 }
 
 function closeConfirmRevisionModal() {
+  if (typeof stopVoice === "function") stopVoice();
   revisePendingPayload = null;
   const backdrop = document.getElementById("confirmRevisionModal");
   if (backdrop) {
@@ -307,9 +308,6 @@ function openConfirmRevisionModal(payload) {
   const diff = payload.diff || { editedProducts: 0, addedProducts: 0, addedAddOns: 0, costDelta: 0 };
   const incExcDisplay = payload.incExcNote
     ? escapeHtml(payload.incExcNote)
-    : `<span class="sub">None</span>`;
-  const revNotesDisplay = payload.baseRevisionNotes
-    ? escapeHtml(payload.baseRevisionNotes)
     : `<span class="sub">None</span>`;
 
   const backdrop = document.createElement("div");
@@ -336,8 +334,12 @@ function openConfirmRevisionModal(payload) {
       </div>
 
       <div style="margin-top:10px; border-top:1px solid var(--border-subtle); padding-top:8px;">
-        <div class="overview-line-label" style="margin-bottom:4px;">Revision Notes</div>
-        <div class="overview-line-val" style="white-space:pre-wrap;">${revNotesDisplay}</div>
+        <div class="overview-header-row" style="margin-bottom:4px;">
+          <label class="overview-line-label" for="confirmRevisionNotesInput" style="margin:0;">Revision Notes</label>
+          <button type="button" class="btn btn-ghost" onclick="toggleVoice('confirmRevisionNotesInput', 'stt-confirm-revise', this)">🎙️ Voice</button>
+        </div>
+        <textarea id="confirmRevisionNotesInput" class="revise-input" rows="3" placeholder="Summarize why waste %, rates, or new items changed...">${escapeHtml(payload.baseRevisionNotes || "")}</textarea>
+        <div id="stt-confirm-revise" class="sub" style="margin-top:4px;">Voice STT ready</div>
       </div>
 
       <div class="modal-actions" style="margin-top:14px;">
@@ -356,9 +358,25 @@ function openConfirmRevisionModal(payload) {
 async function confirmAndSubmitRevision() {
   const payload = revisePendingPayload;
   if (!payload) return;
+
+  const modalNotesInput = document.getElementById("confirmRevisionNotesInput");
+  const editedBaseNotes = modalNotesInput
+    ? String(modalNotesInput.value || "").trim()
+    : String(payload.baseRevisionNotes || "").trim();
+
+  const revNotesInput = document.getElementById("reviseNotesInput");
+  if (revNotesInput) revNotesInput.value = editedBaseNotes;
+
+  const incExcNote = String(payload.incExcNote || "").trim();
+  const heading = "Revision Notes";
+  const formattedIncExc = incExcNote ? `[Inclusions & Exclusions - ${heading}] ${incExcNote}` : "";
+  const combinedNotes = [editedBaseNotes, formattedIncExc]
+    .filter(part => part && !editedBaseNotes.includes(part))
+    .join("\n");
+
   closeConfirmRevisionModal();
 
-  const { session, baseline, products, incExc, combinedNotes } = payload;
+  const { session, baseline, products, incExc } = payload;
 
   try {
     await postRevisionSubmission(session, baseline, products, combinedNotes, incExc);
@@ -940,7 +958,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
   const submitBoxHtml = isPreview ? "" : `
     <div class="overview-card" style="margin-top:10px;">
       <label class="overview-line-label" for="reviseNotesInput" style="display:block; margin-bottom:6px;">Revision Notes</label>
-      <textarea id="reviseNotesInput" placeholder="Summarize why waste %, rates, or new items changed..."></textarea>
+      <textarea id="reviseNotesInput" placeholder="Summarize why waste %, rates, or new items changed...">${escapeHtml(currentNotes)}</textarea>
       ${hasLineItemChanges ? `
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" onclick="revertReviseDraftToBaseline()">Revert Draft</button>
@@ -1069,9 +1087,10 @@ async function renderRevise(reviewId) {
     const explicitSeed = (typeof reviseSeedSource !== "undefined" && reviseSeedSource) ? reviseSeedSource : null;
     reviseSeedSource = null;
 
+    const isApprovedPackage = typeof isSessionApproved === "function" && isSessionApproved(activeSession);
     const shouldLoadApprovedSnapshot =
       (typeof loadApprovedInReviseMode !== "undefined" && loadApprovedInReviseMode) ||
-      (typeof isSessionApproved === "function" && isSessionApproved(activeSession));
+      isApprovedPackage;
     loadApprovedInReviseMode = false;
 
     const approvedSource = explicitSeed || (
@@ -1093,6 +1112,17 @@ async function renderRevise(reviewId) {
       reviseLoadedRevisionId = approvedSource.revisionId || "";
     }
 
+    const carriedApprovalNotes = isApprovedPackage
+      ? String(
+          activeSession.approvalNotes ||
+          approvedSource?.approvalNotes ||
+          (String(activeSession.status || "").toLowerCase() === "approved"
+            ? (activeSession.overallComment || activeSession.reviewerNotes || "")
+            : "") ||
+          ""
+        ).trim()
+      : "";
+
     expandedProductIds.clear();
     (reviseDraftSession.products || []).forEach(p => expandedProductIds.add(p.id));
 
@@ -1107,6 +1137,14 @@ async function renderRevise(reviewId) {
     }
     syncReviseTopbarActions();
     paintReviseView(false);
+
+    if (carriedApprovalNotes) {
+      const notesEl = document.getElementById("reviseNotesInput");
+      if (notesEl && !notesEl.value.trim()) {
+        notesEl.value = carriedApprovalNotes;
+      }
+    }
+
     requestAnimationFrame(() => {
       syncStickyMarginState();
       syncMobileTopbarVisibility();
