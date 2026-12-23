@@ -31,17 +31,16 @@ function hasUnsavedReviseDraft() {
   return hasSaveableRevisionChanges(diff, notes);
 }
 
-function formatEstimateHeaderSubtitle(session, prefix) {
+function formatEstimateHeaderSubtitle(session) {
   const parts = [];
   if (session?.projectAddress) parts.push(String(session.projectAddress).trim());
   if (session?.gcName) {
     const gcText = typeof parseGcList === "function"
       ? parseGcList(session.gcName).join(", ")
       : String(session.gcName).trim();
-    if (gcText) parts.push(`GC: ${gcText}`);
+    if (gcText) parts.push(gcText);
   }
-  const meta = parts.join(" • ");
-  return meta ? `${prefix} • ${meta}` : prefix;
+  return parts.join(" • ");
 }
 
 function syncHeaderBreadcrumb(mode = "queue", session = null) {
@@ -56,26 +55,26 @@ function syncHeaderBreadcrumb(mode = "queue", session = null) {
     btnEl.style.cursor = blocked ? "not-allowed" : "pointer";
   }
 
-  if (mode === "revise" && session) {
-    if (titleEl) titleEl.textContent = `Project Review Portal / Estimates / Revise: ${session.projectName || session.reviewId}`;
-    if (subtitleEl) subtitleEl.textContent = formatEstimateHeaderSubtitle(session, "Drafting changes");
-    if (btnEl) btnEl.title = blocked ? "Finish or discard open modal/draft before returning to Estimates" : "Back to Estimates";
-    document.title = `Revise: ${session.projectName || session.reviewId} — Project Review Portal`;
+  if ((mode === "revise" || mode === "review") && session) {
+    const name = session.projectName || session.reviewId || "";
+    const meta = formatEstimateHeaderSubtitle(session);
+    if (titleEl) titleEl.textContent = name;
+    if (subtitleEl) {
+      subtitleEl.textContent = meta;
+      subtitleEl.style.display = meta ? "block" : "none";
+    }
+    if (btnEl) btnEl.title = blocked ? "Close open modal or draft before returning" : [name, meta].filter(Boolean).join(" • ");
+    document.title = name ? `${name} — PROJECT ESTIMATE REVIEW` : "PROJECT ESTIMATE REVIEW";
     return;
   }
 
-  if (mode === "review" && session) {
-    if (titleEl) titleEl.textContent = `Project Review Portal / Estimates / ${session.projectName || session.reviewId}`;
-    if (subtitleEl) subtitleEl.textContent = formatEstimateHeaderSubtitle(session, "Estimate Review");
-    if (btnEl) btnEl.title = blocked ? "Close open modal before returning to Estimates" : "Back to Estimates";
-    document.title = `${session.projectName || session.reviewId} — Project Review Portal`;
-    return;
+  if (titleEl) titleEl.textContent = "PROJECT ESTIMATE REVIEW";
+  if (subtitleEl) {
+    subtitleEl.textContent = "";
+    subtitleEl.style.display = "none";
   }
-
-  if (titleEl) titleEl.textContent = "Project Review Portal / Estimates";
-  if (subtitleEl) subtitleEl.textContent = mode === "auth" ? "Sign in required" : "Estimates Queue • Tap to open";
-  if (btnEl) btnEl.title = "Project Review Portal — Estimates";
-  document.title = "Project Review Portal";
+  if (btnEl) btnEl.title = "PROJECT ESTIMATE REVIEW";
+  document.title = "PROJECT ESTIMATE REVIEW";
 }
 
 function handleHeaderBreadcrumbClick() {

@@ -952,7 +952,8 @@ async function renderRevise(reviewId) {
   if (typeof syncHeaderBreadcrumb === "function") {
     syncHeaderBreadcrumb("revise", activeSession);
   } else if (subtitle) {
-    subtitle.textContent = "Drafting changes";
+    subtitle.textContent = "";
+    subtitle.style.display = "none";
   }
   syncReviseTopbarActions();
   root.innerHTML = `<div class="empty-state">Loading revision workspace...</div>`;
@@ -986,7 +987,11 @@ async function renderRevise(reviewId) {
     if (typeof syncHeaderBreadcrumb === "function") {
       syncHeaderBreadcrumb("revise", reviseDraftSession);
     } else if (subtitle) {
-      subtitle.textContent = formatEstimateHeaderSubtitle(reviseDraftSession, "Drafting changes");
+      const meta = typeof formatEstimateHeaderSubtitle === "function"
+        ? formatEstimateHeaderSubtitle(reviseDraftSession)
+        : "";
+      subtitle.textContent = meta;
+      subtitle.style.display = meta ? "block" : "none";
     }
     syncReviseTopbarActions();
     paintReviseView(false);
