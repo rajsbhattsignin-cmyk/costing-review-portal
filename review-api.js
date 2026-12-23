@@ -154,6 +154,8 @@ function normalizeSession(raw) {
     status,
     sentAt: raw.sentAt || raw.SavedAtUtc || "",
     reviewedAt: raw.reviewedAt || "",
+    approvedAt: raw.approvedAt || (status.toLowerCase() === "approved" ? (raw.reviewedAt || "") : ""),
+    wasApproved: Boolean(raw.wasApproved || status.toLowerCase() === "approved"),
     overallComment: String(raw.overallComment || ""),
     approvalNotes: String(raw.approvalNotes || ""),
     revisionNotes: String(raw.revisionNotes || ""),

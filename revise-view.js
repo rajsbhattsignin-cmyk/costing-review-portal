@@ -9,6 +9,8 @@ let reviseSectionNotesOpen = false;
 let reviseSectionNotesText = "";
 let revisePendingPayload = null;
 let reviseCancelModalOpen = false;
+let reviseLoadedSourceKind = "received";
+let reviseLoadedRevisionId = "";
 
 function isReviewRouteMode() {
   const hash = (location.hash || "#/queue").replace(/^#/, "");
@@ -22,6 +24,7 @@ function isMarginLocked(isPreview) {
 function openReviseView() {
   if (!activeSession) return;
   loadApprovedInReviseMode = typeof isSessionApproved === "function" ? isSessionApproved(activeSession) : false;
+  reviseSeedSource = null;
   location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
 }
 
@@ -191,6 +194,37 @@ function normalizeIncExcItems(items) {
       comment: String(item?.comment ?? item?.Comment ?? item?.note ?? item?.Note ?? "").trim()
     };
   }).filter(x => x.text);
+}
+
+function isApprovedHistoryEntry(entry) {
+  const status = String(entry?.status || "").trim().toLowerCase();
+  return status === "approved" || status === "pre-approved" || status === "preapproved" || Boolean(entry?.wasApproved || entry?.approvedAt);
+}
+
+function findApprovedSnapshotEntry(session, entries, lastDraft) {
+  const list = Array.isArray(entries) ? entries : [];
+  const explicitApproved = list.find(e => isApprovedHistoryEntry(e) && Array.isArray(e.products) && e.products.length > 0);
+  if (explicitApproved) return explicitApproved;
+
+  const approvedTime = Date.parse(session?.approvedAt || session?.reviewedAt || "");
+  if (Number.isFinite(approvedTime)) {
+    const candidates = list
+      .filter(e => Array.isArray(e.products) && e.products.length > 0 && Number.isFinite(Date.parse(e.submittedAt || "")))
+      .sort((a, b) => Math.abs(Date.parse(a.submittedAt) - approvedTime) - Math.abs(Date.parse(b.submittedAt) - approvedTime));
+    if (candidates.length) return candidates[0];
+  }
+
+  if (lastDraft && isApprovedHistoryEntry(lastDraft) && Array.isArray(lastDraft.products) && lastDraft.products.length > 0) {
+    return lastDraft;
+  }
+
+  return null;
+}
+
+function hasActiveReviseEdits(currentNotes = "") {
+  if (revisePreviewSnapshot || !reviseBaseline || !reviseDraftSession) return false;
+  const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, currentNotes);
+  return hasSaveableRevisionChanges(diff, currentNotes);
 }
 
 function cycleIncExcState(idx) {
@@ -454,6 +488,8 @@ function revertReviseDraftToBaseline() {
   if (revisePreviewSnapshot || !reviseBaseline) return;
   reviseDraftSession = cloneReviseSession(reviseBaseline);
   reviseActiveEditKey = null;
+  reviseLoadedSourceKind = "received";
+  reviseLoadedRevisionId = "";
   showToast("Reverted draft back to original quote.");
   paintReviseView(false);
 }
@@ -465,6 +501,8 @@ function openLastRevisionPreview() {
   }
   revisePreviewSnapshot = {
     source: "LAST SAVED REVISION",
+    kind: isApprovedHistoryEntry(reviseLastSavedDraft) ? "approved" : "revised",
+    revisionId: reviseLastSavedDraft.revisionId || "",
     timestamp: reviseLastSavedDraft.savedAt,
     marginPercent: reviseLastSavedDraft.marginPercent ?? reviseDraftSession.marginPercent,
     notes: reviseLastSavedDraft.notes || "",
@@ -484,6 +522,8 @@ function openHistoryRevisionPreview(revisionId) {
   if (!entry) return;
   revisePreviewSnapshot = {
     source: `SUBMITTED (${entry.revisionId})`,
+    kind: isApprovedHistoryEntry(entry) ? "approved" : "revised",
+    revisionId: entry.revisionId,
     timestamp: entry.submittedAt,
     marginPercent: entry.marginPercent ?? reviseDraftSession.marginPercent,
     notes: entry.notes || "",
@@ -502,6 +542,8 @@ function openReceivedBaselinePreview() {
   if (!reviseBaseline) return;
   revisePreviewSnapshot = {
     source: "RECEIVED",
+    kind: "received",
+    revisionId: "",
     timestamp: reviseBaseline.sentAt || "",
     marginPercent: reviseBaseline.marginPercent ?? 18,
     notes: "Original estimator package as received.",
@@ -528,6 +570,8 @@ function loadPreviewIntoDraft() {
   }).products;
   const notesEl = document.getElementById("reviseNotesInput");
   if (notesEl) notesEl.value = revisePreviewSnapshot.notes || "";
+  reviseLoadedSourceKind = revisePreviewSnapshot.kind || "revised";
+  reviseLoadedRevisionId = revisePreviewSnapshot.revisionId || "";
   revisePreviewSnapshot = null;
   reviseActiveEditKey = null;
   showToast("Loaded snapshot into editable draft.");
@@ -562,6 +606,10 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
   const isReviewMode = isReviewRouteMode();
   const marginLocked = isMarginLocked(isPreview);
   const canSaveRevision = !isPreview && !isReviewMode && hasSaveableRevisionChanges(diff, currentNotes);
+  const isEditingCurrent = !isPreview && !isReviewMode && hasActiveReviseEdits(currentNotes);
+
+  const selectedKind = isPreview ? (revisePreviewSnapshot.kind || "revised") : reviseLoadedSourceKind;
+  const selectedRevisionId = isPreview ? (revisePreviewSnapshot.revisionId || "") : reviseLoadedRevisionId;
 
   const previewBannerHtml = isPreview ? `
     <div class="overview-card" style="border-color:rgba(130,154,196,0.45); background:#1d2432; text-align:center;">
@@ -616,10 +664,18 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
     </div>
   `;
 
+  const isReceivedSelected = selectedKind === "received";
+  const receivedRowStyle = isReceivedSelected
+    ? "background:rgba(122,162,247,0.12); border-left:3px solid var(--blue-soft);"
+    : "";
+  const receivedEditingBadge = (isReceivedSelected && isEditingCurrent)
+    ? `<span class="badge badge-pending" style="margin-left:4px;">Editing...</span>`
+    : "";
+
   const receivedRowHtml = reviseBaseline ? `
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap; ${receivedRowStyle}">
       <div>
-        <div class="item-title">${escapeHtml(formatRevisionTimestamp(reviseBaseline.sentAt))} · <span class="badge badge-pending">RECEIVED</span></div>
+        <div class="item-title">${escapeHtml(formatRevisionTimestamp(reviseBaseline.sentAt))} · <span class="badge badge-pending">RECEIVED</span>${isReceivedSelected ? ` <span class="badge badge-revised">LOADED</span>` : ""}${receivedEditingBadge}</div>
         <div class="item-sub">Original estimator package (${(reviseBaseline.products || []).length} items · ${escapeHtml(reviseBaseline.marginPercent ?? 18)}% margin)</div>
       </div>
       <button type="button" class="btn btn-ghost" onclick="openReceivedBaselinePreview()">View</button>
@@ -627,15 +683,31 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
   ` : "";
 
   const historyRowsHtml = reviseHistoryEntries.length
-    ? reviseHistoryEntries.map(entry => `
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap;">
-          <div>
-            <div class="item-title">${escapeHtml(formatRevisionTimestamp(entry.submittedAt))} · <span class="badge badge-revised">${escapeHtml(entry.status || "SUBMITTED")}</span></div>
-            <div class="item-sub">${escapeHtml(entry.summary?.headline || "")}${entry.notes ? ` — ${escapeHtml(entry.notes)}` : ""}</div>
+    ? reviseHistoryEntries.map(entry => {
+        const isApprovedEntry = isApprovedHistoryEntry(entry);
+        const badgeHtml = isApprovedEntry
+          ? `<span class="badge badge-approved">APPROVED</span>`
+          : `<span class="badge badge-revised">${escapeHtml(entry.status || "SUBMITTED")}</span>`;
+        const isSelected = Boolean(
+          (selectedRevisionId && entry.revisionId === selectedRevisionId) ||
+          (!selectedRevisionId && selectedKind === "approved" && isApprovedEntry)
+        );
+        const rowStyle = isSelected
+          ? "background:rgba(122,162,247,0.12); border-left:3px solid var(--blue-soft);"
+          : "";
+        const editingBadge = (isSelected && isEditingCurrent)
+          ? `<span class="badge badge-pending" style="margin-left:4px;">Editing...</span>`
+          : "";
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap; ${rowStyle}">
+            <div>
+              <div class="item-title">${escapeHtml(formatRevisionTimestamp(entry.submittedAt))} · ${badgeHtml}${isSelected ? ` <span class="badge badge-revised">LOADED</span>` : ""}${editingBadge}</div>
+              <div class="item-sub">${escapeHtml(entry.summary?.headline || "")}${entry.notes ? ` — ${escapeHtml(entry.notes)}` : ""}</div>
+            </div>
+            <button type="button" class="btn btn-ghost" onclick="openHistoryRevisionPreview('${escapeHtml(entry.revisionId)}')">View</button>
           </div>
-          <button type="button" class="btn btn-ghost" onclick="openHistoryRevisionPreview('${escapeHtml(entry.revisionId)}')">View</button>
-        </div>
-      `).join("")
+        `;
+      }).join("")
     : `<div class="sub" style="padding:6px 2px;">No submitted revisions logged yet.</div>`;
 
   const historyCardHtml = reviseHistoryOpen ? `
@@ -994,6 +1066,8 @@ async function renderRevise(reviewId) {
     revisePreviewSnapshot = null;
     reviseSectionNotesOpen = false;
     reviseSectionNotesText = "";
+    reviseLoadedSourceKind = "received";
+    reviseLoadedRevisionId = "";
     closeConfirmRevisionModal();
     closeCancelReviseModal();
 
@@ -1001,17 +1075,21 @@ async function renderRevise(reviewId) {
     reviseHistoryEntries = historyData.entries || [];
     reviseLastSavedDraft = historyData.lastDraft || null;
 
+    const explicitSeed = (typeof reviseSeedSource !== "undefined" && reviseSeedSource) ? reviseSeedSource : null;
+    reviseSeedSource = null;
+
     const shouldLoadApprovedSnapshot =
       (typeof loadApprovedInReviseMode !== "undefined" && loadApprovedInReviseMode) ||
       (typeof isSessionApproved === "function" && isSessionApproved(activeSession));
     loadApprovedInReviseMode = false;
 
-    const approvedSource =
-      (reviseLastSavedDraft && Array.isArray(reviseLastSavedDraft.products) && reviseLastSavedDraft.products.length > 0)
-        ? reviseLastSavedDraft
-        : (reviseHistoryEntries.find(e => Array.isArray(e.products) && e.products.length > 0) || null);
+    const approvedSource = explicitSeed || (
+      shouldLoadApprovedSnapshot
+        ? findApprovedSnapshotEntry(activeSession, reviseHistoryEntries, reviseLastSavedDraft)
+        : null
+    );
 
-    if (shouldLoadApprovedSnapshot && approvedSource) {
+    if (approvedSource && Array.isArray(approvedSource.products) && approvedSource.products.length > 0) {
       reviseDraftSession = cloneReviseSession({
         ...reviseDraftSession,
         marginPercent: approvedSource.marginPercent ?? reviseDraftSession.marginPercent,
@@ -1020,6 +1098,8 @@ async function renderRevise(reviewId) {
           : reviseDraftSession.inclusionsExclusions,
         products: approvedSource.products
       });
+      reviseLoadedSourceKind = isApprovedHistoryEntry(approvedSource) ? "approved" : "revised";
+      reviseLoadedRevisionId = approvedSource.revisionId || "";
     }
 
     expandedProductIds.clear();

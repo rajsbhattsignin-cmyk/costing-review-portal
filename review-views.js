@@ -250,10 +250,14 @@ function buildReviewHtml(session, calc, expandedIds) {
   const historyRowsHtml = historyEntries.length
     ? historyEntries.map(entry => {
         const ts = entry.submittedAt ? new Date(entry.submittedAt).toLocaleString() : "—";
+        const isApprovedEntry = String(entry.status || "").toUpperCase() === "APPROVED";
+        const badgeHtml = isApprovedEntry
+          ? `<span class="badge badge-approved">APPROVED</span>`
+          : `<span class="badge badge-revised">${escapeHtml(entry.status || "SUBMITTED")}</span>`;
         return `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap;">
             <div>
-              <div class="item-title">${escapeHtml(ts)} · <span class="badge badge-revised">${escapeHtml(entry.status || "SUBMITTED")}</span></div>
+              <div class="item-title">${escapeHtml(ts)} · ${badgeHtml}</div>
               <div class="item-sub">${escapeHtml(entry.summary?.headline || "")}${entry.notes ? ` — ${escapeHtml(entry.notes)}` : ""}</div>
             </div>
             <button type="button" class="btn btn-ghost" onclick="openReviewHistoryInRevise('${escapeHtml(entry.revisionId)}')">Open in Revise</button>
