@@ -255,6 +255,9 @@ function closeConfirmRevisionModal() {
     backdrop.classList.remove("open");
     backdrop.remove();
   }
+  if (typeof syncHeaderBreadcrumb === "function" && reviseDraftSession) {
+    syncHeaderBreadcrumb("revise", reviseDraftSession);
+  }
 }
 
 function openConfirmRevisionModal(payload) {
@@ -297,6 +300,9 @@ function openConfirmRevisionModal(payload) {
   `;
   backdrop.addEventListener("click", closeConfirmRevisionModal);
   document.body.appendChild(backdrop);
+  if (typeof syncHeaderBreadcrumb === "function" && reviseDraftSession) {
+    syncHeaderBreadcrumb("revise", reviseDraftSession);
+  }
 }
 
 async function confirmAndSubmitRevision() {
@@ -328,6 +334,9 @@ function closeCancelReviseModal() {
   if (backdrop) {
     backdrop.classList.remove("open");
     backdrop.remove();
+  }
+  if (typeof syncHeaderBreadcrumb === "function" && reviseDraftSession) {
+    syncHeaderBreadcrumb("revise", reviseDraftSession);
   }
 }
 
@@ -365,6 +374,9 @@ function openCancelReviseModal() {
   `;
   backdrop.addEventListener("click", closeCancelReviseModal);
   document.body.appendChild(backdrop);
+  if (typeof syncHeaderBreadcrumb === "function" && reviseDraftSession) {
+    syncHeaderBreadcrumb("revise", reviseDraftSession);
+  }
 }
 
 function discardReviseAndReturnToReview() {
@@ -909,6 +921,10 @@ function paintReviseView(focusEditor = false) {
 
   root.innerHTML = buildReviseHtml(displaySession, calc, expandedProductIds, diff, isPreview, preservedNotes);
 
+  if (typeof syncHeaderBreadcrumb === "function") {
+    syncHeaderBreadcrumb("revise", reviseDraftSession);
+  }
+
   const nextNotesEl = document.getElementById("reviseNotesInput");
   if (nextNotesEl && preservedNotes && !isPreview) nextNotesEl.value = preservedNotes;
 
@@ -933,7 +949,11 @@ async function renderRevise(reviewId) {
   if (!root) return;
 
   if (footer) footer.style.display = "none";
-  if (subtitle) subtitle.textContent = "Revise Costing";
+  if (typeof syncHeaderBreadcrumb === "function") {
+    syncHeaderBreadcrumb("revise", activeSession);
+  } else if (subtitle) {
+    subtitle.textContent = "Drafting changes";
+  }
   syncReviseTopbarActions();
   root.innerHTML = `<div class="empty-state">Loading revision workspace...</div>`;
 
@@ -942,7 +962,7 @@ async function renderRevise(reviewId) {
       activeSession = await fetchReview(reviewId);
     }
     if (!activeSession) {
-      root.innerHTML = `<div class="empty-state">Quote <strong>${escapeHtml(reviewId)}</strong> not found.</div>`;
+      root.innerHTML = `<div class="empty-state">Estimate <strong>${escapeHtml(reviewId)}</strong> not found.</div>`;
       return;
     }
 
@@ -963,7 +983,11 @@ async function renderRevise(reviewId) {
     expandedProductIds.clear();
     (reviseDraftSession.products || []).forEach(p => expandedProductIds.add(p.id));
 
-    if (subtitle) subtitle.textContent = `← Revise  •  ${reviseDraftSession.projectName}`;
+    if (typeof syncHeaderBreadcrumb === "function") {
+      syncHeaderBreadcrumb("revise", reviseDraftSession);
+    } else if (subtitle) {
+      subtitle.textContent = formatEstimateHeaderSubtitle(reviseDraftSession, "Drafting changes");
+    }
     syncReviseTopbarActions();
     paintReviseView(false);
     requestAnimationFrame(() => {

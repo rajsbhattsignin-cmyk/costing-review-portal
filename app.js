@@ -4,6 +4,98 @@ let expandedProductIds = new Set();
 let activeRecognizer = null;
 let activeMicBtn = null;
 
+function hasOpenModal() {
+  return Boolean(
+    document.querySelector(".modal-backdrop.open") ||
+    document.getElementById("confirmRevisionModal") ||
+    document.getElementById("cancelReviseModal")
+  );
+}
+
+function hasUnsavedReviseDraft() {
+  const hash = (location.hash || "#/queue").replace(/^#/, "");
+  if (!hash.startsWith("/revise/")) return false;
+  if (typeof revisePreviewSnapshot !== "undefined" && revisePreviewSnapshot) return false;
+  if (
+    typeof reviseBaseline === "undefined" ||
+    typeof reviseDraftSession === "undefined" ||
+    typeof buildRevisionDiffSummary !== "function" ||
+    typeof hasSaveableRevisionChanges !== "function" ||
+    !reviseBaseline ||
+    !reviseDraftSession
+  ) {
+    return false;
+  }
+  const notes = document.getElementById("reviseNotesInput")?.value || "";
+  const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, notes);
+  return hasSaveableRevisionChanges(diff, notes);
+}
+
+function formatEstimateHeaderSubtitle(session, prefix) {
+  const parts = [];
+  if (session?.projectAddress) parts.push(String(session.projectAddress).trim());
+  if (session?.gcName) {
+    const gcText = typeof parseGcList === "function"
+      ? parseGcList(session.gcName).join(", ")
+      : String(session.gcName).trim();
+    if (gcText) parts.push(`GC: ${gcText}`);
+  }
+  const meta = parts.join(" • ");
+  return meta ? `${prefix} • ${meta}` : prefix;
+}
+
+function syncHeaderBreadcrumb(mode = "queue", session = null) {
+  const titleEl = document.getElementById("headerTitle");
+  const subtitleEl = document.getElementById("modeSubtitle");
+  const btnEl = document.getElementById("headerBreadcrumbBtn");
+  const blocked = hasOpenModal() || hasUnsavedReviseDraft();
+
+  if (btnEl) {
+    btnEl.setAttribute("aria-disabled", blocked ? "true" : "false");
+    btnEl.style.opacity = blocked ? "0.75" : "1";
+    btnEl.style.cursor = blocked ? "not-allowed" : "pointer";
+  }
+
+  if (mode === "revise" && session) {
+    if (titleEl) titleEl.textContent = `Project Review Portal / Estimates / Revise: ${session.projectName || session.reviewId}`;
+    if (subtitleEl) subtitleEl.textContent = formatEstimateHeaderSubtitle(session, "Drafting changes");
+    if (btnEl) btnEl.title = blocked ? "Finish or discard open modal/draft before returning to Estimates" : "Back to Estimates";
+    document.title = `Revise: ${session.projectName || session.reviewId} — Project Review Portal`;
+    return;
+  }
+
+  if (mode === "review" && session) {
+    if (titleEl) titleEl.textContent = `Project Review Portal / Estimates / ${session.projectName || session.reviewId}`;
+    if (subtitleEl) subtitleEl.textContent = formatEstimateHeaderSubtitle(session, "Estimate Review");
+    if (btnEl) btnEl.title = blocked ? "Close open modal before returning to Estimates" : "Back to Estimates";
+    document.title = `${session.projectName || session.reviewId} — Project Review Portal`;
+    return;
+  }
+
+  if (titleEl) titleEl.textContent = "Project Review Portal / Estimates";
+  if (subtitleEl) subtitleEl.textContent = mode === "auth" ? "Sign in required" : "Estimates Queue • Tap to open";
+  if (btnEl) btnEl.title = "Project Review Portal — Estimates";
+  document.title = "Project Review Portal";
+}
+
+function handleHeaderBreadcrumbClick() {
+  if (hasOpenModal()) {
+    showToast("Close the open modal first.", true);
+    return;
+  }
+  if (hasUnsavedReviseDraft()) {
+    if (typeof openCancelReviseModal === "function") {
+      openCancelReviseModal();
+    } else {
+      showToast("Save or discard unsaved revise changes first.", true);
+    }
+    return;
+  }
+  if ((location.hash || "#/queue") !== "#/queue") {
+    location.hash = "#/queue";
+  }
+}
+
 function syncStickyMarginState() {
   const card = document.getElementById("marginTotalsCard");
   if (!card) return;
@@ -40,7 +132,7 @@ function syncReviseTopbarActions() {
     topbar.insertBefore(slot, topbar.firstChild);
   }
 
-  slot.innerHTML = `<button type="button" class="btn btn-ghost" onclick="location.hash='#/queue'">← Back</button>`;
+  slot.innerHTML = `<button type="button" class="btn btn-ghost" onclick="handleHeaderBreadcrumbClick()">← Back</button>`;
 }
 
 function showToast(msg, isError = false) {
@@ -131,7 +223,7 @@ function switchQueueTab(tab) {
 
 async function deleteQueueReview(reviewId, ownerEstimatorId = "", assignedReviewerId = "") {
   if (!reviewId) return;
-  const ok = window.confirm(`Delete review "${reviewId}" and its revision history/draft?`);
+  const ok = window.confirm(`Delete estimate "${reviewId}" and its revision history/draft?`);
   if (!ok) return;
 
   try {
@@ -149,7 +241,7 @@ async function deleteQueueReview(reviewId, ownerEstimatorId = "", assignedReview
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data?.error || `Delete failed (${res.status})`);
-    showToast("Review deleted.");
+    showToast("Estimate deleted.");
     await renderQueue();
   } catch (err) {
     showToast(`Delete failed: ${err.message}`, true);
@@ -160,14 +252,13 @@ async function renderQueue() {
   activeSession = null;
   closeApproveModal();
   const footer = document.getElementById("reviewFooter");
-  const subtitle = document.getElementById("modeSubtitle");
   if (footer) footer.style.display = "none";
-  if (subtitle) subtitle.textContent = "Queue • Tap to open quote";
+  syncHeaderBreadcrumb("queue");
   syncReviseTopbarActions();
 
   const root = document.getElementById("viewRoot");
   if (!root) return;
-  root.innerHTML = `<div class="empty-state">Loading quote queue...</div>`;
+  root.innerHTML = `<div class="empty-state">Loading estimates queue...</div>`;
 
   try {
     const items = await fetchQueue();
@@ -184,7 +275,6 @@ async function renderQueue() {
 async function renderReview(reviewId, reloadFromServer = true) {
   const root = document.getElementById("viewRoot");
   const footer = document.getElementById("reviewFooter");
-  const subtitle = document.getElementById("modeSubtitle");
   if (!root) return;
 
   if (footer) {
@@ -192,25 +282,25 @@ async function renderReview(reviewId, reloadFromServer = true) {
     const revBtn = footer.querySelector(".btn-revise");
     if (revBtn) revBtn.style.display = "none";
   }
-  if (subtitle) subtitle.textContent = "Review Quote";
+  syncHeaderBreadcrumb("review", activeSession);
   syncReviseTopbarActions();
 
   if (reloadFromServer || !activeSession || activeSession.reviewId !== reviewId) {
-    root.innerHTML = `<div class="empty-state">Loading quote review...</div>`;
+    root.innerHTML = `<div class="empty-state">Loading estimate review...</div>`;
     try {
       activeSession = await fetchReview(reviewId);
     } catch (err) {
-      root.innerHTML = `<div class="empty-state">Could not load quote: ${escapeHtml(err.message)}</div>`;
+      root.innerHTML = `<div class="empty-state">Could not load estimate: ${escapeHtml(err.message)}</div>`;
       return;
     }
   }
 
   if (!activeSession) {
-    root.innerHTML = `<div class="empty-state">Quote <strong>${escapeHtml(reviewId)}</strong> not found.</div>`;
+    root.innerHTML = `<div class="empty-state">Estimate <strong>${escapeHtml(reviewId)}</strong> not found.</div>`;
     return;
   }
 
-  if (subtitle) subtitle.textContent = `← Queue  •  ${activeSession.projectName}`;
+  syncHeaderBreadcrumb("review", activeSession);
   const calc = computeTotals(activeSession, activeSession.marginPercent);
   root.innerHTML = buildReviewHtml(activeSession, calc, expandedProductIds);
   requestAnimationFrame(() => {
@@ -230,17 +320,19 @@ function openApproveModal() {
   const calc = computeTotals(activeSession, previewMargin);
 
   if (marginNoteEl) {
-    marginNoteEl.textContent = `Note: Any changes made to Margin % here (${calc.marginPct}%, preview sales ${fmtMoney(calc.totalSales)}) are strictly for reviewing and value-engineering the quoted totals—they are NOT applied to the underlying costing.`;
+    marginNoteEl.textContent = `Note: Any changes made to Margin % here (${calc.marginPct}%, preview sales ${fmtMoney(calc.totalSales)}) are strictly for reviewing and value-engineering the totals—they are NOT applied to the underlying costing.`;
   }
   if (input) input.value = activeSession.approvalNotes || activeSession.overallComment || "";
   if (statusEl) statusEl.textContent = "Approval notes (optional)";
   if (modal) modal.classList.add("open");
+  syncHeaderBreadcrumb(activeSession ? "review" : "queue", activeSession);
 }
 
 function closeApproveModal() {
   stopVoice();
   const modal = document.getElementById("approveModal");
   if (modal) modal.classList.remove("open");
+  syncHeaderBreadcrumb(activeSession ? "review" : "queue", activeSession);
 }
 
 async function confirmApproveSubmission() {
@@ -342,11 +434,10 @@ async function render() {
   if (typeof isAuthenticated === "function" && !isAuthenticated()) {
     const root = document.getElementById("viewRoot");
     const footer = document.getElementById("reviewFooter");
-    const subtitle = document.getElementById("modeSubtitle");
     if (footer) footer.style.display = "none";
-    if (subtitle) subtitle.textContent = "Sign in required";
+    syncHeaderBreadcrumb("auth");
     if (root) {
-      root.innerHTML = `<div class="empty-state">Please sign in with your username and 4-digit PIN to view your assigned reviews.</div>`;
+      root.innerHTML = `<div class="empty-state">Please sign in with your username and 4-digit PIN to view your assigned estimates.</div>`;
     }
     if (typeof openLoginModal === "function") openLoginModal();
     return;
