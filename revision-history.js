@@ -55,6 +55,16 @@ function filterEntriesForPackage(entries, packageId) {
   return list.filter(e => e && (!e.packageId || e.packageId === packageId));
 }
 
+function formatHistoryTimestampSafe(iso) {
+  if (typeof formatRevisionTimestamp === "function") {
+    return formatRevisionTimestamp(iso);
+  }
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  return d.toLocaleString();
+}
+
 function buildViewButtonHtml({ isPreviewingHere, isLoadedHere, onClickAttr, labelOverride = "" }) {
   if (isPreviewingHere) {
     return `<button type="button" class="btn btn-revise" style="background:rgba(122,162,247,0.22); border-color:var(--blue-soft); color:#dce8ff;" onclick="${onClickAttr}">${escapeHtml(labelOverride || "Viewing")}</button>`;
@@ -103,7 +113,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     receivedRowHtml = `
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap; ${rowStyle}">
         <div>
-          <div class="item-title">${escapeHtml(formatRevisionTimestamp(baseline.sentAt))} · <span class="badge badge-pending">RECEIVED</span>${isLoaded ? ` <span class="badge badge-revised">LOADED</span>` : ""}${isPreviewing ? ` <span class="badge badge-revised">PREVIEW</span>` : ""}${isEditing ? ` <span class="badge badge-pending">EDITING</span>` : ""}</div>
+          <div class="item-title">${escapeHtml(formatHistoryTimestampSafe(baseline.sentAt))} · <span class="badge badge-pending">RECEIVED</span>${isLoaded ? ` <span class="badge badge-revised">LOADED</span>` : ""}${isPreviewing ? ` <span class="badge badge-revised">PREVIEW</span>` : ""}${isEditing ? ` <span class="badge badge-pending">EDITING</span>` : ""}</div>
           <div class="item-sub">Original estimator package (${(baseline.products || []).length} items · ${escapeHtml(baseline.marginPercent ?? 18)}% margin)</div>
         </div>
         ${actionHtml}
@@ -142,7 +152,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     draftRowHtml = `
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap; ${rowStyle}">
         <div>
-          <div class="item-title">${escapeHtml(formatRevisionTimestamp(draft.savedAt))} · <span class="badge badge-pending">DRAFT (UNSENT)</span>${isLoaded ? ` <span class="badge badge-revised">LOADED</span>` : ""}${isPreviewing ? ` <span class="badge badge-revised">PREVIEW</span>` : ""}${isEditing ? ` <span class="badge badge-pending">EDITING</span>` : ""}</div>
+          <div class="item-title">${escapeHtml(formatHistoryTimestampSafe(draft.savedAt))} · <span class="badge badge-pending">DRAFT (UNSENT)</span>${isLoaded ? ` <span class="badge badge-revised">LOADED</span>` : ""}${isPreviewing ? ` <span class="badge badge-revised">PREVIEW</span>` : ""}${isEditing ? ` <span class="badge badge-pending">EDITING</span>` : ""}</div>
           <div class="item-sub">${escapeHtml(draft.summary?.headline || "")}${draft.notes ? ` — ${escapeHtml(draft.notes)}` : ""}</div>
         </div>
         ${actionHtml}
@@ -188,7 +198,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
         return `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap; ${rowStyle}">
             <div>
-              <div class="item-title">${escapeHtml(formatRevisionTimestamp(entry.submittedAt))} · ${badgeHtml}${isLoaded ? ` <span class="badge badge-revised">LOADED</span>` : ""}${isPreviewing ? ` <span class="badge badge-revised">PREVIEW</span>` : ""}${isEditing ? ` <span class="badge badge-pending">EDITING</span>` : ""}</div>
+              <div class="item-title">${escapeHtml(formatHistoryTimestampSafe(entry.submittedAt))} · ${badgeHtml}${isLoaded ? ` <span class="badge badge-revised">LOADED</span>` : ""}${isPreviewing ? ` <span class="badge badge-revised">PREVIEW</span>` : ""}${isEditing ? ` <span class="badge badge-pending">EDITING</span>` : ""}</div>
               <div class="item-sub">${escapeHtml(entry.summary?.headline || "")}${entry.notes ? ` — ${escapeHtml(entry.notes)}` : ""}</div>
             </div>
             ${actionHtml}
@@ -207,7 +217,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
         <span class="overview-eyebrow">Submitted Revision History (${entries.length})</span>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           ${closePreviewBar}
-          <span class="sub">${draft ? `Draft saved: ${escapeHtml(formatRevisionTimestamp(draft.savedAt))}` : "No saved draft"}</span>
+          <span class="sub">${draft ? `Draft saved: ${escapeHtml(formatHistoryTimestampSafe(draft.savedAt))}` : "No saved draft"}</span>
         </div>
       </div>
       <div style="margin-top:6px;">${draftRowHtml}${historyRowsHtml}${receivedRowHtml}</div>

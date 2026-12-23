@@ -325,6 +325,21 @@ async function toggleReviewHistory() {
   await renderReview(activeSession.reviewId, false);
 }
 
+function openReviewHistoryPreview(kind = "received") {
+  if (!activeSession) return;
+  if (kind === "received") {
+    loadApprovedInReviseMode = false;
+    reviseSeedSource = null;
+    reviseLoadDraftOnEntry = false;
+    if (typeof revisePreviewSnapshot !== "undefined") {
+      revisePreviewSnapshot = null;
+    }
+    location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
+    return;
+  }
+  openReviewHistoryInRevise("");
+}
+
 function openReviewHistoryInRevise(revisionId = "") {
   if (!activeSession) return;
   loadApprovedInReviseMode = true;
