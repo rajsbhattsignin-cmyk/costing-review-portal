@@ -555,10 +555,9 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
       <div class="overview-header-row">
         <span class="overview-eyebrow">Revise Mode — Click Waste % or Rate to Edit (Qty Locked)</span>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-ghost" onclick="toggleReviseHistory()" title="Submit History" aria-label="Submit History">${reviseHistoryOpen ? "🕘 Hide History" : "🕘 Submit History"}</button>
-          <button type="button" class="btn btn-ghost" onclick="saveReviseDraftAction()" ${canSaveRevision ? "" : "disabled"}>Save Revision</button>
-          <button type="button" class="btn btn-ghost" onclick="openLastRevisionPreview()" ${reviseLastSavedDraft ? "" : "disabled"}>View Last Revision</button>
-          <button type="button" class="btn btn-ghost" onclick="openCancelReviseModal()">Cancel Revise</button>
+          <button type="button" class="btn btn-ghost" style="border-color:var(--blue-soft); color:var(--blue-soft);" onclick="toggleReviseHistory()" title="${reviseHistoryOpen ? "Hide Submit History" : "Submit History"}" aria-label="${reviseHistoryOpen ? "Hide Submit History" : "Submit History"}">🕘</button>
+          <button type="button" class="btn btn-ghost" style="border-color:var(--teal); color:var(--teal);" onclick="saveReviseDraftAction()" ${canSaveRevision ? "" : "disabled"} title="Save Revision" aria-label="Save Revision">💾</button>
+          <button type="button" class="btn btn-reject" onclick="openCancelReviseModal()" title="Cancel Revise" aria-label="Cancel Revise">✕</button>
         </div>
       </div>
       <div class="revise-summary-strip">
