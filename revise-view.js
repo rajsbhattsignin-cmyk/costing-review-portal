@@ -550,14 +550,29 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
     </div>
   ` : "";
 
+  const iconBtnStyle = "width:32px; height:32px; padding:0; display:inline-flex; align-items:center; justify-content:center; border-radius:7px;";
+  const historyBtnStyle = reviseHistoryOpen
+    ? `${iconBtnStyle} background:rgba(122,162,247,0.16); border:1px solid rgba(122,162,247,0.45); color:var(--blue-soft);`
+    : `${iconBtnStyle} background:rgba(255,255,255,0.03); border:1px solid var(--border); color:#aeb7c6;`;
+  const saveBtnStyle = canSaveRevision
+    ? `${iconBtnStyle} background:rgba(66,184,158,0.14); border:1px solid rgba(66,184,158,0.38); color:#75d4be;`
+    : `${iconBtnStyle} background:rgba(255,255,255,0.02); border:1px solid var(--border-subtle); color:#646e80;`;
+  const cancelBtnStyle = `${iconBtnStyle} background:rgba(224,108,117,0.12); border:1px solid rgba(224,108,117,0.34); color:#e58b92;`;
+
   const reviseBannerHtml = `
     <div class="overview-card" style="border-color:var(--blue-soft);">
       <div class="overview-header-row">
         <span class="overview-eyebrow">Revise Mode — Click Waste % or Rate to Edit (Qty Locked)</span>
-        <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-ghost" style="border-color:var(--blue-soft); color:var(--blue-soft);" onclick="toggleReviseHistory()" title="${reviseHistoryOpen ? "Hide Submit History" : "Submit History"}" aria-label="${reviseHistoryOpen ? "Hide Submit History" : "Submit History"}">🕘</button>
-          <button type="button" class="btn btn-ghost" style="border-color:var(--teal); color:var(--teal);" onclick="saveReviseDraftAction()" ${canSaveRevision ? "" : "disabled"} title="Save Revision" aria-label="Save Revision">💾</button>
-          <button type="button" class="btn btn-reject" onclick="openCancelReviseModal()" title="Cancel Revise" aria-label="Cancel Revise">✕</button>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          <button type="button" style="${historyBtnStyle}" onclick="toggleReviseHistory()" title="${reviseHistoryOpen ? "Hide Submit History" : "Submit History"}" aria-label="${reviseHistoryOpen ? "Hide Submit History" : "Submit History"}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+          </button>
+          <button type="button" style="${saveBtnStyle}" onclick="saveReviseDraftAction()" ${canSaveRevision ? "" : "disabled"} title="Save Revision" aria-label="Save Revision">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          </button>
+          <button type="button" style="${cancelBtnStyle}" onclick="openCancelReviseModal()" title="Cancel Revise" aria-label="Cancel Revise">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
         </div>
       </div>
       <div class="revise-summary-strip">
