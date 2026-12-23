@@ -336,9 +336,11 @@ async function fetchRevisionHistory(reviewId, packageId = "") {
       const serverEntries = (Array.isArray(data?.entries) ? data.entries : []).filter(e =>
         e && (!serverPkgId || !e.packageId || e.packageId === serverPkgId)
       );
-      const filteredLocalHistory = localHistory.filter(e =>
-        e && (!serverPkgId || !e.packageId || e.packageId === serverPkgId)
-      );
+      const filteredLocalHistory = (
+        packageId
+          ? localHistory
+          : (serverPkgId ? loadRevisionHistoryLocal(reviewId, serverPkgId) : [])
+      ).filter(e => e && (!serverPkgId || !e.packageId || e.packageId === serverPkgId));
       const mergedMap = new Map();
       [...serverEntries, ...filteredLocalHistory].forEach(entry => {
         if (entry && entry.revisionId) mergedMap.set(entry.revisionId, entry);
@@ -349,10 +351,11 @@ async function fetchRevisionHistory(reviewId, packageId = "") {
       if (serverPkgId) {
         writeLocalJson(getReviseHistoryStorageKey(reviewId, serverPkgId), merged);
       }
+      const fallbackLocalDraft = localLastDraft || (serverPkgId ? loadLastSavedRevisionDraft(reviewId, serverPkgId) : null);
       const serverDraft = data?.lastDraft && (!serverPkgId || !data.lastDraft.packageId || data.lastDraft.packageId === serverPkgId)
         ? data.lastDraft
         : null;
-      const lastDraft = serverDraft || localLastDraft;
+      const lastDraft = serverDraft || fallbackLocalDraft;
       if (serverDraft && serverPkgId) {
         writeLocalJson(getReviseDraftStorageKey(reviewId, serverPkgId), serverDraft);
       }
