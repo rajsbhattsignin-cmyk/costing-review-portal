@@ -182,7 +182,37 @@ async function renderQueue() {
 }
 
 async function renderReview(reviewId, reloadFromServer = true) {
-  location.replace(`#/revise/${encodeURIComponent(reviewId)}`);
+  const root = document.getElementById("viewRoot");
+  const footer = document.getElementById("reviewFooter");
+  const subtitle = document.getElementById("modeSubtitle");
+  if (!root) return;
+
+  if (footer) footer.style.display = "flex";
+  if (subtitle) subtitle.textContent = "Review Quote";
+  syncReviseTopbarActions();
+
+  if (reloadFromServer || !activeSession || activeSession.reviewId !== reviewId) {
+    root.innerHTML = `<div class="empty-state">Loading quote review...</div>`;
+    try {
+      activeSession = await fetchReview(reviewId);
+    } catch (err) {
+      root.innerHTML = `<div class="empty-state">Could not load quote: ${escapeHtml(err.message)}</div>`;
+      return;
+    }
+  }
+
+  if (!activeSession) {
+    root.innerHTML = `<div class="empty-state">Quote <strong>${escapeHtml(reviewId)}</strong> not found.</div>`;
+    return;
+  }
+
+  if (subtitle) subtitle.textContent = `← Queue  •  ${activeSession.projectName}`;
+  const calc = computeTotals(activeSession, activeSession.marginPercent);
+  root.innerHTML = buildReviewHtml(activeSession, calc, expandedProductIds);
+  requestAnimationFrame(() => {
+    syncStickyMarginState();
+    syncMobileTopbarVisibility();
+  });
 }
 
 function openApproveModal() {
@@ -320,8 +350,10 @@ async function render() {
 
   const hash = (location.hash || "#/queue").replace(/^#/, "");
   const parts = hash.split("/").filter(Boolean);
-  if ((parts[0] === "review" || parts[0] === "revise") && parts[1]) {
+  if (parts[0] === "revise" && parts[1]) {
     await renderRevise(decodeURIComponent(parts[1]));
+  } else if (parts[0] === "review" && parts[1]) {
+    await renderReview(decodeURIComponent(parts[1]));
   } else {
     await renderQueue();
   }

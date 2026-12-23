@@ -59,7 +59,7 @@ function buildQueueHtml(pending, done, visible, tab) {
     ${visible.length === 0 ? `
       <div class="empty-state">No quotes in <strong>${tab === "pending" ? "Left to Review" : "Done"}</strong>.</div>
     ` : visible.map(item => `
-      <div class="product-card" style="cursor:pointer; margin-bottom:8px;" onclick="location.hash='#/revise/${encodeURIComponent(item.reviewId)}'">
+      <div class="product-card" style="cursor:pointer; margin-bottom:8px;" onclick="location.hash='#/review/${encodeURIComponent(item.reviewId)}'">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
           <div style="min-width:0;">
             <div style="font-weight:700; font-size:12.5px; color:var(--teal); overflow-wrap:anywhere;">${escapeHtml(item.projectName)}</div>
@@ -209,6 +209,13 @@ function buildReviewHtml(session, calc, expandedIds) {
   const reviewerDisplay = session.assignedReviewerName || session.assignedReviewerId || "N/A";
 
   return `
+    <div class="overview-card" style="border-color:var(--border);">
+      <div class="overview-header-row">
+        <span class="overview-eyebrow" style="color:var(--gold);">Read-Only Review Mode</span>
+        <button type="button" class="btn btn-revise" onclick="openReviseView()">Revise Costing</button>
+      </div>
+    </div>
+
     <div class="overview-card">
       <div class="overview-header-row">
         <span class="overview-eyebrow">Project Overview</span>
@@ -241,13 +248,13 @@ function buildReviewHtml(session, calc, expandedIds) {
       <div class="margin-bar">
         <div style="min-width:0;">
           <div style="font-weight:700; font-size:13px; color:var(--text);">Margin % Preview</div>
-          <div class="sub">Use − / + or type a %</div>
+          <div class="sub">Read-only in Review mode — click Revise Costing to adjust</div>
         </div>
         <div class="margin-stepper">
-          <button type="button" class="margin-step-btn" aria-label="Decrease Margin" onclick="stepMarginInput(-1)">−</button>
+          <button type="button" class="margin-step-btn" aria-label="Decrease Margin" disabled>−</button>
           <input id="marginInput" class="margin-input" type="number" min="0" max="99" step="0.5"
-                 value="${escapeHtml(calc.marginPct)}" oninput="updateDashboardMath()" />
-          <button type="button" class="margin-step-btn" aria-label="Increase Margin" onclick="stepMarginInput(1)">+</button>
+                 value="${escapeHtml(calc.marginPct)}" disabled />
+          <button type="button" class="margin-step-btn" aria-label="Increase Margin" disabled>+</button>
         </div>
       </div>
       <div class="margin-disclaimer">
