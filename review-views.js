@@ -238,6 +238,40 @@ function buildReviewHtml(session, calc, expandedIds) {
   ).trim();
   const approvalNotesDisplay = approvalNotesRaw || "N/A";
 
+  const isHistoryOpen = typeof reviewHistoryOpen !== "undefined" && reviewHistoryOpen;
+  const historyEntries = typeof reviewHistoryEntries !== "undefined" && Array.isArray(reviewHistoryEntries) ? reviewHistoryEntries : [];
+  const lastDraft = typeof reviewLastSavedDraft !== "undefined" ? reviewLastSavedDraft : null;
+
+  const iconBtnStyle = "width:32px; height:32px; padding:0; display:inline-flex; align-items:center; justify-content:center; border-radius:7px;";
+  const historyBtnStyle = isHistoryOpen
+    ? `${iconBtnStyle} background:rgba(122,162,247,0.16); border:1px solid rgba(122,162,247,0.45); color:var(--blue-soft);`
+    : `${iconBtnStyle} background:rgba(255,255,255,0.03); border:1px solid var(--border); color:#aeb7c6;`;
+
+  const historyRowsHtml = historyEntries.length
+    ? historyEntries.map(entry => {
+        const ts = entry.submittedAt ? new Date(entry.submittedAt).toLocaleString() : "—";
+        return `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap;">
+            <div>
+              <div class="item-title">${escapeHtml(ts)} · <span class="badge badge-revised">${escapeHtml(entry.status || "SUBMITTED")}</span></div>
+              <div class="item-sub">${escapeHtml(entry.summary?.headline || "")}${entry.notes ? ` — ${escapeHtml(entry.notes)}` : ""}</div>
+            </div>
+            <button type="button" class="btn btn-ghost" onclick="openReviewHistoryInRevise('${escapeHtml(entry.revisionId)}')">Open in Revise</button>
+          </div>
+        `;
+      }).join("")
+    : `<div class="sub" style="padding:6px 2px;">No submitted revisions logged yet.</div>`;
+
+  const historyCardHtml = isHistoryOpen ? `
+    <div class="overview-card">
+      <div class="overview-header-row">
+        <span class="overview-eyebrow">Submitted Revision History (${historyEntries.length})</span>
+        <span class="sub">${lastDraft?.savedAt ? `Last saved: ${escapeHtml(new Date(lastDraft.savedAt).toLocaleString())}` : "No saved draft"}</span>
+      </div>
+      <div style="margin-top:6px;">${historyRowsHtml}</div>
+    </div>
+  ` : "";
+
   const incExcItems = normalizeReviewIncExcItems(
     session.inclusionsExclusions ?? session.InclusionsExclusions ?? session.baselineInclusionsExclusions ?? []
   );
@@ -265,8 +299,15 @@ function buildReviewHtml(session, calc, expandedIds) {
 
   return `
     <div class="overview-card" style="border-color:rgba(130,154,196,0.42); background:#1d2432; text-align:center;">
-      <span class="overview-eyebrow" style="color:#b8c7e0; display:block;">Read-Only Review Mode</span>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <span class="overview-eyebrow" style="color:#b8c7e0; flex:1; text-align:center;">Read-Only Review Mode</span>
+        <button type="button" style="${historyBtnStyle}" onclick="toggleReviewHistory()" title="${isHistoryOpen ? "Hide Submit History" : "Submit History"}" aria-label="${isHistoryOpen ? "Hide Submit History" : "Submit History"}">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+        </button>
+      </div>
     </div>
+
+    ${historyCardHtml}
 
     <div class="overview-card">
       <div class="overview-header-row">

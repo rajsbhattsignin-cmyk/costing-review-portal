@@ -3,6 +3,11 @@ let activeSession = null;
 let expandedProductIds = new Set();
 let activeRecognizer = null;
 let activeMicBtn = null;
+let loadApprovedInReviseMode = false;
+let reviewHistoryOpen = false;
+let reviewHistoryEntries = [];
+let reviewLastSavedDraft = null;
+let reviewHistoryLoadedId = null;
 
 function hasOpenModal() {
   return Boolean(
@@ -246,6 +251,10 @@ async function deleteQueueReview(reviewId, ownerEstimatorId = "", assignedReview
 
 async function renderQueue() {
   activeSession = null;
+  reviewHistoryOpen = false;
+  reviewHistoryEntries = [];
+  reviewLastSavedDraft = null;
+  reviewHistoryLoadedId = null;
   closeApproveModal();
   const footer = document.getElementById("reviewFooter");
   if (footer) footer.style.display = "none";
@@ -297,6 +306,33 @@ function syncReviewFooterState(session) {
   });
 }
 
+async function toggleReviewHistory() {
+  if (!activeSession) return;
+  reviewHistoryOpen = !reviewHistoryOpen;
+  if (reviewHistoryOpen && reviewHistoryLoadedId !== activeSession.reviewId && typeof fetchRevisionHistory === "function") {
+    const data = await fetchRevisionHistory(activeSession.reviewId);
+    reviewHistoryEntries = data?.entries || [];
+    reviewLastSavedDraft = data?.lastDraft || null;
+    reviewHistoryLoadedId = activeSession.reviewId;
+  }
+  await renderReview(activeSession.reviewId, false);
+}
+
+function openReviewHistoryInRevise(revisionId = "") {
+  if (!activeSession) return;
+  loadApprovedInReviseMode = true;
+  if (typeof revisePreviewSnapshot !== "undefined") {
+    revisePreviewSnapshot = null;
+  }
+  if (revisionId && typeof reviseHistoryEntries !== "undefined") {
+    const found = reviewHistoryEntries.find(x => x.revisionId === revisionId);
+    if (found) {
+      reviewLastSavedDraft = found;
+    }
+  }
+  location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
+}
+
 async function renderReview(reviewId, reloadFromServer = true) {
   const root = document.getElementById("viewRoot");
   const footer = document.getElementById("reviewFooter");
@@ -311,6 +347,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
   syncReviseTopbarActions();
 
   if (reloadFromServer || !activeSession || activeSession.reviewId !== reviewId) {
+    reviewHistoryLoadedId = null;
     root.innerHTML = `<div class="empty-state">Loading estimate review...</div>`;
     try {
       activeSession = await fetchReview(reviewId);
@@ -323,6 +360,15 @@ async function renderReview(reviewId, reloadFromServer = true) {
   if (!activeSession) {
     root.innerHTML = `<div class="empty-state">Estimate <strong>${escapeHtml(reviewId)}</strong> not found.</div>`;
     return;
+  }
+
+  if (reviewHistoryLoadedId !== activeSession.reviewId && typeof fetchRevisionHistory === "function") {
+    try {
+      const historyData = await fetchRevisionHistory(activeSession.reviewId);
+      reviewHistoryEntries = historyData?.entries || [];
+      reviewLastSavedDraft = historyData?.lastDraft || null;
+      reviewHistoryLoadedId = activeSession.reviewId;
+    } catch {}
   }
 
   syncHeaderBreadcrumb("review", activeSession);

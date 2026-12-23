@@ -21,6 +21,7 @@ function isMarginLocked(isPreview) {
 
 function openReviseView() {
   if (!activeSession) return;
+  loadApprovedInReviseMode = typeof isSessionApproved === "function" ? isSessionApproved(activeSession) : false;
   location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
 }
 
@@ -999,6 +1000,27 @@ async function renderRevise(reviewId) {
     const historyData = await fetchRevisionHistory(reviewId);
     reviseHistoryEntries = historyData.entries || [];
     reviseLastSavedDraft = historyData.lastDraft || null;
+
+    const shouldLoadApprovedSnapshot =
+      (typeof loadApprovedInReviseMode !== "undefined" && loadApprovedInReviseMode) ||
+      (typeof isSessionApproved === "function" && isSessionApproved(activeSession));
+    loadApprovedInReviseMode = false;
+
+    const approvedSource =
+      (reviseLastSavedDraft && Array.isArray(reviseLastSavedDraft.products) && reviseLastSavedDraft.products.length > 0)
+        ? reviseLastSavedDraft
+        : (reviseHistoryEntries.find(e => Array.isArray(e.products) && e.products.length > 0) || null);
+
+    if (shouldLoadApprovedSnapshot && approvedSource) {
+      reviseDraftSession = cloneReviseSession({
+        ...reviseDraftSession,
+        marginPercent: approvedSource.marginPercent ?? reviseDraftSession.marginPercent,
+        inclusionsExclusions: Array.isArray(approvedSource.inclusionsExclusions) && approvedSource.inclusionsExclusions.length > 0
+          ? approvedSource.inclusionsExclusions
+          : reviseDraftSession.inclusionsExclusions,
+        products: approvedSource.products
+      });
+    }
 
     expandedProductIds.clear();
     (reviseDraftSession.products || []).forEach(p => expandedProductIds.add(p.id));
