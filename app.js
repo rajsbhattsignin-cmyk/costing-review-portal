@@ -63,7 +63,11 @@ function syncHeaderBreadcrumb(mode = "queue", session = null) {
       subtitleEl.textContent = meta;
       subtitleEl.style.display = meta ? "block" : "none";
     }
-    if (btnEl) btnEl.title = blocked ? "Close open modal or draft before returning" : [name, meta].filter(Boolean).join(" • ");
+    if (btnEl) {
+      btnEl.title = blocked
+        ? "Close open modal or draft before navigating back"
+        : (mode === "revise" ? "Back to Review" : "Back to Estimates");
+    }
     document.title = name ? `${name} — PROJECT ESTIMATE REVIEW` : "PROJECT ESTIMATE REVIEW";
     return;
   }
@@ -82,16 +86,28 @@ function handleHeaderBreadcrumbClick() {
     showToast("Close the open modal first.", true);
     return;
   }
-  if (hasUnsavedReviseDraft()) {
-    if (typeof openCancelReviseModal === "function") {
-      openCancelReviseModal();
-    } else {
-      showToast("Save or discard unsaved revise changes first.", true);
+
+  const hash = (location.hash || "#/queue").replace(/^#/, "");
+  const parts = hash.split("/").filter(Boolean);
+
+  if (parts[0] === "revise" && parts[1]) {
+    const reviewId = decodeURIComponent(parts[1]);
+    if (hasUnsavedReviseDraft()) {
+      if (typeof openCancelReviseModal === "function") {
+        openCancelReviseModal();
+      } else {
+        showToast("Save or discard unsaved revise changes first.", true);
+      }
+      return;
     }
+    location.hash = `#/review/${encodeURIComponent(reviewId)}`;
     return;
   }
-  if ((location.hash || "#/queue") !== "#/queue") {
-    location.hash = "#/queue";
+
+  if (parts[0] === "review") {
+    if ((location.hash || "#/queue") !== "#/queue") {
+      location.hash = "#/queue";
+    }
   }
 }
 
@@ -111,27 +127,8 @@ function syncMobileTopbarVisibility() {
 function syncReviseTopbarActions() {
   const topbar = document.querySelector(".topbar");
   if (!topbar) return;
-
-  let slot = document.getElementById("reviseTopbarActions");
-  const hash = location.hash || "#/queue";
-  const inRevise = hash.startsWith("#/revise/");
-
-  if (!inRevise) {
-    if (slot) slot.remove();
-    return;
-  }
-
-  if (!slot) {
-    slot = document.createElement("div");
-    slot.id = "reviseTopbarActions";
-    slot.style.display = "flex";
-    slot.style.alignItems = "center";
-    slot.style.gap = "6px";
-    slot.style.flexShrink = "0";
-    topbar.insertBefore(slot, topbar.firstChild);
-  }
-
-  slot.innerHTML = `<button type="button" class="btn btn-ghost" onclick="handleHeaderBreadcrumbClick()">← Back</button>`;
+  const slot = document.getElementById("reviseTopbarActions");
+  if (slot) slot.remove();
 }
 
 function showToast(msg, isError = false) {
