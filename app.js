@@ -269,7 +269,17 @@ async function renderQueue() {
 }
 
 function isSessionApproved(session) {
-  return String(session?.status || "").trim().toLowerCase() === "approved";
+  const status = String(session?.status || "").trim().toLowerCase();
+  if (status === "approved") return true;
+  if (status === "revised") {
+    return Boolean(
+      session?.wasApproved ||
+      session?.previouslyApproved ||
+      session?.approvedAt ||
+      String(session?.approvalNotes || "").trim()
+    );
+  }
+  return false;
 }
 
 function syncReviewFooterState(session) {
