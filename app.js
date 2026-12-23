@@ -37,13 +37,10 @@ function syncReviseTopbarActions() {
     slot.style.alignItems = "center";
     slot.style.gap = "6px";
     slot.style.flexShrink = "0";
-    topbar.appendChild(slot);
+    topbar.insertBefore(slot, topbar.firstChild);
   }
 
-  slot.innerHTML = `
-    <button type="button" class="btn btn-ghost" onclick="openCancelReviseModal()">← Review</button>
-    <button type="button" class="btn btn-ghost" onclick="location.hash='#/queue'">← Queue</button>
-  `;
+  slot.innerHTML = `<button type="button" class="btn btn-ghost" onclick="location.hash='#/queue'">← Back</button>`;
 }
 
 function showToast(msg, isError = false) {

@@ -2,6 +2,7 @@ let reviseBaseline = null;
 let reviseDraftSession = null;
 let reviseActiveEditKey = null;
 let reviseHistoryEntries = [];
+let reviseHistoryOpen = false;
 let reviseLastSavedDraft = null;
 let revisePreviewSnapshot = null;
 let reviseSectionNotesOpen = false;
@@ -21,6 +22,11 @@ function isMarginLocked(isPreview) {
 function openReviseView() {
   if (!activeSession) return;
   location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
+}
+
+function toggleReviseHistory() {
+  reviseHistoryOpen = !reviseHistoryOpen;
+  paintReviseView(false);
 }
 
 function toggleReviseAccordion(productId) {
@@ -549,6 +555,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
       <div class="overview-header-row">
         <span class="overview-eyebrow">Revise Mode — Click Waste % or Rate to Edit (Qty Locked)</span>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-ghost" onclick="toggleReviseHistory()" title="Submit History" aria-label="Submit History">${reviseHistoryOpen ? "🕘 Hide History" : "🕘 Submit History"}</button>
           <button type="button" class="btn btn-ghost" onclick="saveReviseDraftAction()" ${canSaveRevision ? "" : "disabled"}>Save Revision</button>
           <button type="button" class="btn btn-ghost" onclick="openLastRevisionPreview()" ${reviseLastSavedDraft ? "" : "disabled"}>View Last Revision</button>
           <button type="button" class="btn btn-ghost" onclick="openCancelReviseModal()">Cancel Revise</button>
@@ -585,7 +592,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
       `).join("")
     : `<div class="sub" style="padding:6px 2px;">No submitted revisions logged yet.</div>`;
 
-  const historyCardHtml = `
+  const historyCardHtml = reviseHistoryOpen ? `
     <div class="overview-card">
       <div class="overview-header-row">
         <span class="overview-eyebrow">Submitted Revision History (${reviseHistoryEntries.length})</span>
@@ -593,7 +600,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
       </div>
       <div style="margin-top:6px;">${historyRowsHtml}${receivedRowHtml}</div>
     </div>
-  `;
+  ` : "";
 
   const incExcItems = normalizeIncExcItems(session.inclusionsExclusions);
   const incExcHtml = incExcItems.length ? `
@@ -825,11 +832,11 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
     <div class="overview-card" style="margin-top:10px;">
       <label class="overview-line-label" for="reviseNotesInput" style="display:block; margin-bottom:6px;">Revision Notes</label>
       <textarea id="reviseNotesInput" placeholder="Summarize why waste %, rates, or new items changed..."></textarea>
-      <div class="modal-actions">
-        <button type="button" class="btn btn-reject" onclick="submitReviseDecisionFromView('rejected')">✕ Reject</button>
-        ${hasLineItemChanges ? `<button type="button" class="btn btn-ghost" onclick="revertReviseDraftToBaseline()">Revert Draft</button>` : ""}
-        <button type="button" class="btn btn-revise" onclick="submitReviseCosting()">✉ Request Revision</button>
-      </div>
+      ${hasLineItemChanges ? `
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" onclick="revertReviseDraftToBaseline()">Revert Draft</button>
+        </div>
+      ` : ""}
     </div>
   `;
 
@@ -928,6 +935,7 @@ async function renderRevise(reviewId) {
     reviseBaseline = cloneReviseSession(activeSession);
     reviseDraftSession = cloneReviseSession(activeSession);
     reviseActiveEditKey = null;
+    reviseHistoryOpen = false;
     revisePreviewSnapshot = null;
     reviseSectionNotesOpen = false;
     reviseSectionNotesText = "";
