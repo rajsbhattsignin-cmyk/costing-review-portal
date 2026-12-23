@@ -415,7 +415,8 @@ async function confirmAndSubmitRevision() {
     reviseLastSavedDraft = null;
     reviseSectionNotesText = "";
     reviseSectionNotesOpen = false;
-    const historyData = await fetchRevisionHistory(session.reviewId);
+    const pkgId = typeof getRevisePackageToken === "function" ? getRevisePackageToken(session) : "";
+    const historyData = await fetchRevisionHistory(session.reviewId, pkgId);
     reviseHistoryEntries = historyData.entries || [];
     reviseLastSavedDraft = historyData.lastDraft || null;
     showToast("Revision sent to app notification panel!");
@@ -494,12 +495,16 @@ async function saveReviseAndReturnToReview() {
   const breakdown = collectRevisionNotesBreakdown();
   const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, breakdown.combinedNotes);
   if (hasSaveableRevisionChanges(diff, breakdown.combinedNotes)) {
+    const pkgId = typeof getRevisePackageToken === "function"
+      ? (getRevisePackageToken(activeSession) || getRevisePackageToken(reviseBaseline))
+      : "";
     reviseLastSavedDraft = await saveLastRevisionDraft(
       activeSession,
       reviseBaseline,
       reviseDraftSession,
       breakdown.baseRevisionNotes,
       {
+        packageId,
         baseSourceKind: reviseLoadedSourceKind,
         baseRevisionId: reviseLoadedRevisionId,
         incExcNote: breakdown.incExcNote
@@ -659,12 +664,16 @@ async function saveReviseDraftAction() {
     showToast("No changes to save.");
     return;
   }
+  const pkgId = typeof getRevisePackageToken === "function"
+    ? (getRevisePackageToken(activeSession) || getRevisePackageToken(reviseBaseline))
+    : "";
   reviseLastSavedDraft = await saveLastRevisionDraft(
     activeSession,
     reviseBaseline,
     reviseDraftSession,
     breakdown.baseRevisionNotes,
     {
+      packageId,
       baseSourceKind: reviseLoadedSourceKind,
       baseRevisionId: reviseLoadedRevisionId,
       incExcNote: breakdown.incExcNote
@@ -1196,7 +1205,8 @@ async function renderRevise(reviewId) {
     closeConfirmRevisionModal();
     closeCancelReviseModal();
 
-    const historyData = await fetchRevisionHistory(reviewId);
+    const pkgId = typeof getRevisePackageToken === "function" ? getRevisePackageToken(activeSession) : "";
+    const historyData = await fetchRevisionHistory(reviewId, pkgId);
     reviseHistoryEntries = historyData.entries || [];
     reviseLastSavedDraft = historyData.lastDraft || null;
 
