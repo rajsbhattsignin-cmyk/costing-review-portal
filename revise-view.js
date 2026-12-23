@@ -252,6 +252,57 @@ function hasActiveReviseEdits(currentNotes = "") {
   return hasSaveableRevisionChanges(diff, currentNotes);
 }
 
+function syncReviseEditingState() {
+  if (!reviseDraftSession || !reviseBaseline || revisePreviewSnapshot) return;
+  const isReviewMode = isReviewRouteMode();
+  const notesEl = document.getElementById("reviseNotesInput");
+  const currentNotes = notesEl ? String(notesEl.value || "") : "";
+  const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, currentNotes);
+  const canSaveRevision = !isReviewMode && hasSaveableRevisionChanges(diff, currentNotes);
+  const isEditingCurrent = !isReviewMode && hasActiveReviseEdits(currentNotes);
+
+  const saveBtn = document.querySelector('button[aria-label="Save Draft"]');
+  if (saveBtn) {
+    saveBtn.disabled = !canSaveRevision;
+    saveBtn.style.background = canSaveRevision ? "rgba(66,184,158,0.14)" : "rgba(255,255,255,0.02)";
+    saveBtn.style.borderColor = canSaveRevision ? "rgba(66,184,158,0.38)" : "var(--border-subtle)";
+    saveBtn.style.color = canSaveRevision ? "#75d4be" : "#646e80";
+  }
+
+  const pkgId = typeof getRevisionHistoryPackageToken === "function"
+    ? getRevisionHistoryPackageToken(reviseDraftSession)
+    : (typeof getRevisePackageToken === "function" ? getRevisePackageToken(reviseDraftSession) : "");
+
+  if (typeof setRevisionHistoryState === "function") {
+    setRevisionHistoryState({
+      open: reviseHistoryOpen,
+      entries: reviseHistoryEntries,
+      lastDraft: reviseLastSavedDraft,
+      baseline: reviseBaseline,
+      packageId: pkgId,
+      activeKind: reviseLoadedSourceKind,
+      activeRevisionId: reviseLoadedRevisionId,
+      previewKind: "",
+      previewRevisionId: "",
+      isEditing: isEditingCurrent
+    });
+  }
+
+  if (typeof renderSharedRevisionHistoryCard === "function") {
+    const historyCardHtml = renderSharedRevisionHistoryCard("revise");
+    const existingCard = document.querySelector('[data-revise-history-card="1"]');
+    if (existingCard) {
+      const tmp = document.createElement("div");
+      tmp.innerHTML = historyCardHtml;
+      const nextCard = tmp.firstElementChild;
+      if (nextCard) {
+        nextCard.setAttribute("data-revise-history-card", "1");
+        existingCard.replaceWith(nextCard);
+      }
+    }
+  }
+}
+
 function cycleIncExcState(idx) {
   if (revisePreviewSnapshot || !reviseDraftSession) return;
   const list = normalizeIncExcItems(reviseDraftSession.inclusionsExclusions);
@@ -275,6 +326,11 @@ function toggleIncExcSectionNotes() {
 
 function updateIncExcSectionNotes(value) {
   reviseSectionNotesText = String(value || "");
+  syncReviseEditingState();
+}
+
+function updateReviseNotesInput() {
+  syncReviseEditingState();
 }
 
 function appendIncExcNotesToTarget(targetTextareaId, headingLabel) {
@@ -830,8 +886,11 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
     });
   }
 
-  const historyCardHtml = typeof renderSharedRevisionHistoryCard === "function"
+  const rawHistoryCardHtml = typeof renderSharedRevisionHistoryCard === "function"
     ? renderSharedRevisionHistoryCard("revise")
+    : "";
+  const historyCardHtml = rawHistoryCardHtml
+    ? rawHistoryCardHtml.replace(/^<div\b/, '<div data-revise-history-card="1"')
     : "";
 
   const incExcItems = normalizeIncExcItems(session.inclusionsExclusions);
@@ -1063,7 +1122,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
   const submitBoxHtml = isPreview ? "" : `
     <div class="overview-card" style="margin-top:10px;">
       <label class="overview-line-label" for="reviseNotesInput" style="display:block; margin-bottom:6px;">Revision Notes</label>
-      <textarea id="reviseNotesInput" placeholder="Summarize why waste %, rates, or new items changed...">${escapeHtml(currentNotes)}</textarea>
+      <textarea id="reviseNotesInput" placeholder="Summarize why waste %, rates, or new items changed..." oninput="updateReviseNotesInput()">${escapeHtml(currentNotes)}</textarea>
       ${hasLineItemChanges ? `
         <div class="modal-actions">
           <button type="button" class="btn btn-ghost" onclick="revertReviseDraftToBaseline()">Revert Draft</button>
