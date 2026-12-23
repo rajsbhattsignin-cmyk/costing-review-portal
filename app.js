@@ -314,7 +314,10 @@ async function toggleReviewHistory() {
   if (!activeSession) return;
   reviewHistoryOpen = !reviewHistoryOpen;
   if (reviewHistoryOpen && reviewHistoryLoadedId !== activeSession.reviewId && typeof fetchRevisionHistory === "function") {
-    const data = await fetchRevisionHistory(activeSession.reviewId);
+    const pkgId = typeof getRevisionHistoryPackageToken === "function"
+      ? getRevisionHistoryPackageToken(activeSession)
+      : "";
+    const data = await fetchRevisionHistory(activeSession.reviewId, pkgId);
     reviewHistoryEntries = data?.entries || [];
     reviewLastSavedDraft = data?.lastDraft || null;
     reviewHistoryLoadedId = activeSession.reviewId;
@@ -349,6 +352,25 @@ function openDraftInRevise() {
   location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
 }
 
+function resumeDraftInRevise() {
+  openDraftInRevise();
+}
+
+function openHistoryEntryInRevise(revisionId = "") {
+  openReviewHistoryInRevise(revisionId);
+}
+
+async function discardSavedDraftFromReview() {
+  if (!activeSession) return;
+  if (typeof clearLastRevisionDraft === "function") {
+    await clearLastRevisionDraft(activeSession);
+  }
+  reviewLastSavedDraft = null;
+  reviewHistoryLoadedId = null;
+  showToast("Draft discarded.");
+  await renderReview(activeSession.reviewId, false);
+}
+
 async function renderReview(reviewId, reloadFromServer = true) {
   const root = document.getElementById("viewRoot");
   const footer = document.getElementById("reviewFooter");
@@ -380,7 +402,10 @@ async function renderReview(reviewId, reloadFromServer = true) {
 
   if (reviewHistoryLoadedId !== activeSession.reviewId && typeof fetchRevisionHistory === "function") {
     try {
-      const historyData = await fetchRevisionHistory(activeSession.reviewId);
+      const pkgId = typeof getRevisionHistoryPackageToken === "function"
+        ? getRevisionHistoryPackageToken(activeSession)
+        : "";
+      const historyData = await fetchRevisionHistory(activeSession.reviewId, pkgId);
       reviewHistoryEntries = historyData?.entries || [];
       reviewLastSavedDraft = historyData?.lastDraft || null;
       reviewHistoryLoadedId = activeSession.reviewId;
