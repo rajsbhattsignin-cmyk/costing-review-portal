@@ -5,6 +5,7 @@ let activeRecognizer = null;
 let activeMicBtn = null;
 let loadApprovedInReviseMode = false;
 let reviseSeedSource = null;
+let reviseLoadDraftOnEntry = false;
 let reviewHistoryOpen = false;
 let reviewHistoryEntries = [];
 let reviewLastSavedDraft = null;
@@ -253,6 +254,7 @@ async function deleteQueueReview(reviewId, ownerEstimatorId = "", assignedReview
 async function renderQueue() {
   activeSession = null;
   reviseSeedSource = null;
+  reviseLoadDraftOnEntry = false;
   reviewHistoryOpen = false;
   reviewHistoryEntries = [];
   reviewLastSavedDraft = null;
@@ -323,6 +325,7 @@ async function toggleReviewHistory() {
 function openReviewHistoryInRevise(revisionId = "") {
   if (!activeSession) return;
   loadApprovedInReviseMode = true;
+  reviseLoadDraftOnEntry = false;
   reviseSeedSource = null;
   if (typeof revisePreviewSnapshot !== "undefined") {
     revisePreviewSnapshot = null;
@@ -332,6 +335,16 @@ function openReviewHistoryInRevise(revisionId = "") {
     if (found) {
       reviseSeedSource = found;
     }
+  }
+  location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
+}
+
+function openDraftInRevise() {
+  if (!activeSession) return;
+  reviseLoadDraftOnEntry = true;
+  reviseSeedSource = null;
+  if (typeof revisePreviewSnapshot !== "undefined") {
+    revisePreviewSnapshot = null;
   }
   location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
 }

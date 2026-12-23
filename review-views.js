@@ -1,7 +1,7 @@
 function statusBadge(status) {
   if (status === "approved") return `<span class="badge badge-approved">APPROVED</span>`;
   if (status === "rejected") return `<span class="badge badge-rejected">REJECTED</span>`;
-  if (status === "revised") return `<span class="badge badge-revised">REVISED</span>`;
+  if (status === "revised") return `<span class="badge badge-revised">REVISED &amp; SUBMITTED</span>`;
   return `<span class="badge badge-pending">TO REVIEW</span>`;
 }
 
@@ -247,13 +247,24 @@ function buildReviewHtml(session, calc, expandedIds) {
     ? `${iconBtnStyle} background:rgba(122,162,247,0.16); border:1px solid rgba(122,162,247,0.45); color:var(--blue-soft);`
     : `${iconBtnStyle} background:rgba(255,255,255,0.03); border:1px solid var(--border); color:#aeb7c6;`;
 
+  const draftRowHtml = lastDraft ? `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-bottom:1px solid var(--border-subtle); flex-wrap:wrap; background:rgba(229,192,123,0.08);">
+      <div>
+        <div class="item-title">${escapeHtml(lastDraft.savedAt ? new Date(lastDraft.savedAt).toLocaleString() : "Saved Draft")} · <span class="badge badge-pending">DRAFT (UNSENT)</span></div>
+        <div class="item-sub">${escapeHtml(lastDraft.summary?.headline || "")}${lastDraft.notes ? ` — ${escapeHtml(lastDraft.notes)}` : ""}</div>
+      </div>
+      <button type="button" class="btn btn-revise" onclick="openDraftInRevise()">Resume Draft</button>
+    </div>
+  ` : "";
+
   const historyRowsHtml = historyEntries.length
     ? historyEntries.map(entry => {
         const ts = entry.submittedAt ? new Date(entry.submittedAt).toLocaleString() : "—";
-        const isApprovedEntry = String(entry.status || "").toUpperCase() === "APPROVED";
+        const statusUpper = String(entry.status || "").trim().toUpperCase();
+        const isApprovedEntry = statusUpper === "APPROVED" || statusUpper === "PRE-APPROVED" || statusUpper === "PREAPPROVED" || Boolean(entry.wasApproved || entry.approvedAt);
         const badgeHtml = isApprovedEntry
           ? `<span class="badge badge-approved">APPROVED</span>`
-          : `<span class="badge badge-revised">${escapeHtml(entry.status || "SUBMITTED")}</span>`;
+          : `<span class="badge badge-revised">REVISED &amp; SUBMITTED</span>`;
         return `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap;">
             <div>
@@ -270,9 +281,9 @@ function buildReviewHtml(session, calc, expandedIds) {
     <div class="overview-card">
       <div class="overview-header-row">
         <span class="overview-eyebrow">Submitted Revision History (${historyEntries.length})</span>
-        <span class="sub">${lastDraft?.savedAt ? `Last saved: ${escapeHtml(new Date(lastDraft.savedAt).toLocaleString())}` : "No saved draft"}</span>
+        <span class="sub">${lastDraft?.savedAt ? `Draft saved: ${escapeHtml(new Date(lastDraft.savedAt).toLocaleString())}` : "No saved draft"}</span>
       </div>
-      <div style="margin-top:6px;">${historyRowsHtml}</div>
+      <div style="margin-top:6px;">${draftRowHtml}${historyRowsHtml}</div>
     </div>
   ` : "";
 

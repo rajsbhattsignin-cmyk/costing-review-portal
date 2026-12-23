@@ -288,7 +288,7 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
       projectId: session.projectId,
       projectName: session.projectName,
       decision: "revised",
-      decisionLabel: "REVISED",
+      decisionLabel: "REVISED & SUBMITTED",
       decidedAt: reviewedAt,
       headline: revisionSummary.headline,
       notifyTarget: "notification_panel"

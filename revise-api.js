@@ -195,6 +195,12 @@ function loadLastSavedRevisionDraft(reviewId) {
   return readLocalJson(getReviseDraftStorageKey(reviewId), null);
 }
 
+function clearLastSavedRevisionDraftLocal(reviewId) {
+  try {
+    localStorage.removeItem(getReviseDraftStorageKey(reviewId));
+  } catch {}
+}
+
 function loadRevisionHistoryLocal(reviewId) {
   const list = readLocalJson(getReviseHistoryStorageKey(reviewId), []);
   return Array.isArray(list) ? list : [];
@@ -207,13 +213,18 @@ function appendRevisionHistoryLocal(reviewId, entry) {
   return next;
 }
 
-async function saveLastRevisionDraft(session, baselineSession, draftSession, notes) {
+async function saveLastRevisionDraft(session, baselineSession, draftSession, notes, draftMeta = {}) {
   const savedAt = new Date().toISOString();
   const summary = buildRevisionDiffSummary(baselineSession, draftSession.products, notes);
   const inclusionsExclusions = Array.isArray(draftSession.inclusionsExclusions)
     ? draftSession.inclusionsExclusions.map(item => ({ ...item }))
     : [];
   const record = {
+    draftId: draftMeta.draftId || `draft-${session.reviewId}`,
+    status: "draft",
+    baseSourceKind: draftMeta.baseSourceKind || "received",
+    baseRevisionId: draftMeta.baseRevisionId || "",
+    incExcNote: String(draftMeta.incExcNote || "").trim(),
     reviewId: session.reviewId,
     ownerEstimatorId: session.ownerEstimatorId || "",
     assignedReviewerId: session.assignedReviewerId || "",
@@ -241,6 +252,21 @@ async function saveLastRevisionDraft(session, baselineSession, draftSession, not
   } catch {}
 
   return record;
+}
+
+async function clearLastRevisionDraft(session) {
+  const reviewId = session?.reviewId || "";
+  if (!reviewId) return;
+  clearLastSavedRevisionDraftLocal(reviewId);
+  try {
+    const qs = new URLSearchParams({ reviewId });
+    if (session.assignedReviewerId) qs.set("reviewerId", session.assignedReviewerId);
+    const res = await fetch(`${RELAY_BASE_URL}/api/review/draft?${qs.toString()}`, {
+      method: "DELETE",
+      headers: typeof authHeaders === "function" ? authHeaders() : {}
+    });
+    if (res.status === 401 && typeof handleAuthFailure === "function") handleAuthFailure(401);
+  } catch {}
 }
 
 async function fetchRevisionHistory(reviewId) {
@@ -339,7 +365,7 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
       projectId: session.projectId,
       projectName: session.projectName,
       decision: "revised",
-      decisionLabel: "REVISED",
+      decisionLabel: "REVISED & SUBMITTED",
       decidedAt: reviewedAt,
       headline: revisionSummary.headline,
       notifyTarget: "notification_panel"
@@ -357,7 +383,7 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
     totalSales: totals.totalSales,
     totals,
     submittedAt: reviewedAt,
-    status: "SUBMITTED",
+    status: "REVISED & SUBMITTED",
     notes: String(revisionNotes || "").trim(),
     inclusionsExclusions: resolvedIncExc,
     summary: revisionSummary,
@@ -375,5 +401,6 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
   });
   if (res.status === 401 && typeof handleAuthFailure === "function") handleAuthFailure(401);
   if (!res.ok) throw new Error(`Revision submit failed (${res.status})`);
+  clearLastSavedRevisionDraftLocal(session.reviewId);
   return await res.json();
 }
