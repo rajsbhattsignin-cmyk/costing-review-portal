@@ -821,7 +821,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
       entries: reviseHistoryEntries,
       lastDraft: reviseLastSavedDraft,
       baseline: reviseBaseline,
-      packageId,
+      packageId: pkgId,
       activeKind: selectedKind,
       activeRevisionId: selectedRevisionId,
       previewKind: isPreview ? (revisePreviewSnapshot.kind || "revised") : "",
