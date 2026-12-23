@@ -305,10 +305,6 @@ function openConfirmRevisionModal(payload) {
   revisePendingPayload = payload;
 
   const diff = payload.diff || { editedProducts: 0, addedProducts: 0, addedAddOns: 0, costDelta: 0 };
-  const addendumNotes = String(payload.session?.addendumRevisionNotes || "").trim();
-  const addendumDisplay = addendumNotes
-    ? escapeHtml(addendumNotes)
-    : `<span class="sub">None</span>`;
   const incExcDisplay = payload.incExcNote
     ? escapeHtml(payload.incExcNote)
     : `<span class="sub">None</span>`;
@@ -332,11 +328,6 @@ function openConfirmRevisionModal(payload) {
         <div class="kpi-box"><div class="kpi-label">New Items</div><div class="kpi-val" style="color:var(--teal);">+${diff.addedProducts}</div></div>
         <div class="kpi-box"><div class="kpi-label">New Add-Ons</div><div class="kpi-val" style="color:var(--blue-soft);">+${diff.addedAddOns}</div></div>
         <div class="kpi-box"><div class="kpi-label">Cost Delta</div><div class="kpi-val" style="color:var(--gold);">${fmtMoney(diff.costDelta)}</div></div>
-      </div>
-
-      <div style="margin-top:10px; border-top:1px solid var(--border-subtle); padding-top:8px;">
-        <div class="overview-line-label" style="margin-bottom:4px;">Addendum Notes</div>
-        <div class="overview-line-val" style="white-space:pre-wrap;">${addendumDisplay}</div>
       </div>
 
       <div style="margin-top:10px; border-top:1px solid var(--border-subtle); padding-top:8px;">
