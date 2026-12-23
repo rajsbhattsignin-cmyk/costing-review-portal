@@ -783,74 +783,28 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
     </div>
   `;
 
-  const isReceivedSelected = selectedKind === "received";
-  const receivedRowStyle = isReceivedSelected
-    ? "background:rgba(122,162,247,0.12); border-left:3px solid var(--blue-soft);"
+  const pkgId = typeof getRevisionHistoryPackageToken === "function"
+    ? getRevisionHistoryPackageToken(session)
+    : (typeof getRevisePackageToken === "function" ? getRevisePackageToken(session) : "");
+
+  if (typeof setRevisionHistoryState === "function") {
+    setRevisionHistoryState({
+      open: reviseHistoryOpen,
+      entries: reviseHistoryEntries,
+      lastDraft: reviseLastSavedDraft,
+      baseline: reviseBaseline,
+      packageId,
+      activeKind: selectedKind,
+      activeRevisionId: selectedRevisionId,
+      previewKind: isPreview ? (revisePreviewSnapshot.kind || "revised") : "",
+      previewRevisionId: isPreview ? (revisePreviewSnapshot.revisionId || "") : "",
+      isEditing: isEditingCurrent
+    });
+  }
+
+  const historyCardHtml = typeof renderSharedRevisionHistoryCard === "function"
+    ? renderSharedRevisionHistoryCard("revise")
     : "";
-  const receivedEditingBadge = (isReceivedSelected && isEditingCurrent)
-    ? `<span class="badge badge-pending" style="margin-left:4px;">EDITING</span>`
-    : "";
-
-  const receivedRowHtml = reviseBaseline ? `
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap; ${receivedRowStyle}">
-      <div>
-        <div class="item-title">${escapeHtml(formatRevisionTimestamp(reviseBaseline.sentAt))} · <span class="badge badge-pending">RECEIVED</span>${isReceivedSelected ? ` <span class="badge badge-revised">LOADED</span>` : ""}${receivedEditingBadge}</div>
-        <div class="item-sub">Original estimator package (${(reviseBaseline.products || []).length} items · ${escapeHtml(reviseBaseline.marginPercent ?? 18)}% margin)</div>
-      </div>
-      <button type="button" class="btn btn-ghost" onclick="openReceivedBaselinePreview()">View</button>
-    </div>
-  ` : "";
-
-  const draftRowHtml = reviseLastSavedDraft ? `
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap; background:rgba(229,192,123,0.08);">
-      <div>
-        <div class="item-title">${escapeHtml(formatRevisionTimestamp(reviseLastSavedDraft.savedAt))} · <span class="badge badge-pending">DRAFT (UNSENT)</span>${selectedKind === "draft" ? ` <span class="badge badge-revised">LOADED</span>` : ""}${selectedKind === "draft" && isEditingCurrent ? ` <span class="badge badge-pending">EDITING</span>` : ""}</div>
-        <div class="item-sub">${escapeHtml(reviseLastSavedDraft.summary?.headline || "")}${reviseLastSavedDraft.notes ? ` — ${escapeHtml(reviseLastSavedDraft.notes)}` : ""}</div>
-      </div>
-      <div style="display:flex; gap:6px;">
-        <button type="button" class="btn btn-ghost" onclick="openLastRevisionPreview()">View</button>
-        <button type="button" class="btn btn-reject" onclick="discardSavedDraftInRevise()">Discard</button>
-      </div>
-    </div>
-  ` : "";
-
-  const historyRowsHtml = reviseHistoryEntries.length
-    ? reviseHistoryEntries.map(entry => {
-        const isApprovedEntry = isApprovedHistoryEntry(entry);
-        const badgeHtml = isApprovedEntry
-          ? `<span class="badge badge-approved">APPROVED</span>`
-          : `<span class="badge badge-revised">REVISED &amp; SUBMITTED</span>`;
-        const isSelected = Boolean(
-          (selectedRevisionId && entry.revisionId === selectedRevisionId) ||
-          (!selectedRevisionId && selectedKind === "approved" && isApprovedEntry)
-        );
-        const rowStyle = isSelected
-          ? "background:rgba(122,162,247,0.12); border-left:3px solid var(--blue-soft);"
-          : "";
-        const editingBadge = (isSelected && isEditingCurrent)
-          ? `<span class="badge badge-pending" style="margin-left:4px;">EDITING</span>`
-          : "";
-        return `
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap; ${rowStyle}">
-            <div>
-              <div class="item-title">${escapeHtml(formatRevisionTimestamp(entry.submittedAt))} · ${badgeHtml}${isSelected ? ` <span class="badge badge-revised">LOADED</span>` : ""}${editingBadge}</div>
-              <div class="item-sub">${escapeHtml(entry.summary?.headline || "")}${entry.notes ? ` — ${escapeHtml(entry.notes)}` : ""}</div>
-            </div>
-            <button type="button" class="btn btn-ghost" onclick="openHistoryRevisionPreview('${escapeHtml(entry.revisionId)}')">View</button>
-          </div>
-        `;
-      }).join("")
-    : `<div class="sub" style="padding:6px 2px;">No submitted revisions logged yet.</div>`;
-
-  const historyCardHtml = reviseHistoryOpen ? `
-    <div class="overview-card">
-      <div class="overview-header-row">
-        <span class="overview-eyebrow">Submitted Revision History (${reviseHistoryEntries.length})</span>
-        <span class="sub">${reviseLastSavedDraft ? `Draft saved: ${escapeHtml(formatRevisionTimestamp(reviseLastSavedDraft.savedAt))}` : "No saved draft"}</span>
-      </div>
-      <div style="margin-top:6px;">${draftRowHtml}${historyRowsHtml}${receivedRowHtml}</div>
-    </div>
-  ` : "";
 
   const incExcItems = normalizeIncExcItems(session.inclusionsExclusions);
   const incExcHtml = incExcItems.length ? `

@@ -247,45 +247,30 @@ function buildReviewHtml(session, calc, expandedIds) {
     ? `${iconBtnStyle} background:rgba(122,162,247,0.16); border:1px solid rgba(122,162,247,0.45); color:var(--blue-soft);`
     : `${iconBtnStyle} background:rgba(255,255,255,0.03); border:1px solid var(--border); color:#aeb7c6;`;
 
-  const draftRowHtml = lastDraft ? `
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-bottom:1px solid var(--border-subtle); flex-wrap:wrap; background:rgba(229,192,123,0.08);">
-      <div>
-        <div class="item-title">${escapeHtml(lastDraft.savedAt ? new Date(lastDraft.savedAt).toLocaleString() : "Saved Draft")} · <span class="badge badge-pending">DRAFT (UNSENT)</span></div>
-        <div class="item-sub">${escapeHtml(lastDraft.summary?.headline || "")}${lastDraft.notes ? ` — ${escapeHtml(lastDraft.notes)}` : ""}</div>
-      </div>
-      <button type="button" class="btn btn-revise" onclick="openDraftInRevise()">Resume Draft</button>
-    </div>
-  ` : "";
+  const pkgId = typeof getRevisionHistoryPackageToken === "function"
+    ? getRevisionHistoryPackageToken(session)
+    : "";
+  const statusLower = String(session?.status || "").trim().toLowerCase();
+  const activeKind = statusLower === "approved" ? "approved" : "received";
 
-  const historyRowsHtml = historyEntries.length
-    ? historyEntries.map(entry => {
-        const ts = entry.submittedAt ? new Date(entry.submittedAt).toLocaleString() : "—";
-        const statusUpper = String(entry.status || "").trim().toUpperCase();
-        const isApprovedEntry = statusUpper === "APPROVED" || statusUpper === "PRE-APPROVED" || statusUpper === "PREAPPROVED" || Boolean(entry.wasApproved || entry.approvedAt);
-        const badgeHtml = isApprovedEntry
-          ? `<span class="badge badge-approved">APPROVED</span>`
-          : `<span class="badge badge-revised">REVISED &amp; SUBMITTED</span>`;
-        return `
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap;">
-            <div>
-              <div class="item-title">${escapeHtml(ts)} · ${badgeHtml}</div>
-              <div class="item-sub">${escapeHtml(entry.summary?.headline || "")}${entry.notes ? ` — ${escapeHtml(entry.notes)}` : ""}</div>
-            </div>
-            <button type="button" class="btn btn-ghost" onclick="openReviewHistoryInRevise('${escapeHtml(entry.revisionId)}')">Open in Revise</button>
-          </div>
-        `;
-      }).join("")
-    : `<div class="sub" style="padding:6px 2px;">No submitted revisions logged yet.</div>`;
+  if (typeof setRevisionHistoryState === "function") {
+    setRevisionHistoryState({
+      open: isHistoryOpen,
+      entries: historyEntries,
+      lastDraft,
+      baseline: session || null,
+      packageId: pkgId,
+      activeKind,
+      activeRevisionId: "",
+      previewKind: "",
+      previewRevisionId: "",
+      isEditing: false
+    });
+  }
 
-  const historyCardHtml = isHistoryOpen ? `
-    <div class="overview-card">
-      <div class="overview-header-row">
-        <span class="overview-eyebrow">Submitted Revision History (${historyEntries.length})</span>
-        <span class="sub">${lastDraft?.savedAt ? `Draft saved: ${escapeHtml(new Date(lastDraft.savedAt).toLocaleString())}` : "No saved draft"}</span>
-      </div>
-      <div style="margin-top:6px;">${draftRowHtml}${historyRowsHtml}</div>
-    </div>
-  ` : "";
+  const historyCardHtml = typeof renderSharedRevisionHistoryCard === "function"
+    ? renderSharedRevisionHistoryCard("review")
+    : "";
 
   const incExcItems = normalizeReviewIncExcItems(
     session.inclusionsExclusions ?? session.InclusionsExclusions ?? session.baselineInclusionsExclusions ?? []
