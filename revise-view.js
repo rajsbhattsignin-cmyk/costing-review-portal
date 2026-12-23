@@ -516,6 +516,34 @@ async function saveReviseAndReturnToReview() {
   location.hash = `#/review/${encodeURIComponent(activeSession.reviewId)}`;
 }
 
+function normalizeProductsForDraftComparison(products) {
+  return (Array.isArray(products) ? products : []).map((p, pIdx) => ({
+    id: String(p?.id || `prod-${pIdx + 1}`),
+    tag: String(p?.tag || ""),
+    description: String(p?.description || ""),
+    unit: String(p?.unit || "EA"),
+    netArea: reviseRound4(p?.netArea ?? p?.takeoffQty ?? 0),
+    moqBoxMultiple: reviseRound4(p?.moqBoxMultiple ?? 0),
+    wasteRatio: reviseRound4(p?.wasteRatio ?? 0),
+    takeoffQty: reviseRound4(p?.takeoffQty ?? 0),
+    orderQty: reviseRound4(p?.orderQty ?? 0),
+    supplyUnitCostRate: reviseRound2(p?.supplyUnitCostRate ?? 0),
+    isNew: Boolean(p?.isNew),
+    addOns: (Array.isArray(p?.addOns) ? p.addOns : []).map((a, aIdx) => ({
+      id: String(a?.id || a?.lineId || `addon-${aIdx + 1}`),
+      description: String(a?.description || ""),
+      unit: String(a?.unit || "EA"),
+      qtyRule: String(a?.qtyRule || ""),
+      qty: reviseRound4(a?.qty ?? 0),
+      unitCostRate: reviseRound2(a?.unitCostRate ?? 0),
+      calcMode: String(a?.calcMode || ""),
+      ruleValue: reviseRound4(a?.ruleValue ?? 0),
+      isTariff: Boolean(a?.isTariff),
+      isNew: Boolean(a?.isNew)
+    }))
+  }));
+}
+
 function hasSaveableRevisionChanges(diff, notes) {
   const hasLineChanges =
     (diff?.editedProducts || 0) > 0 ||
@@ -543,8 +571,8 @@ function hasSaveableRevisionChanges(diff, notes) {
     ).trim() &&
     JSON.stringify(normalizeIncExcItems(reviseLastSavedDraft.inclusionsExclusions)) ===
       JSON.stringify(normalizeIncExcItems(reviseDraftSession?.inclusionsExclusions)) &&
-    JSON.stringify(reviseLastSavedDraft.products || []) ===
-      JSON.stringify(reviseDraftSession?.products || []);
+    JSON.stringify(normalizeProductsForDraftComparison(reviseLastSavedDraft.products)) ===
+      JSON.stringify(normalizeProductsForDraftComparison(reviseDraftSession?.products));
 
   return (hasLineChanges || marginChanged || notesChanged || incExcNoteChanged || incExcChanged) && !matchesLastDraft;
 }

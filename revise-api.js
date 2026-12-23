@@ -304,6 +304,7 @@ async function clearLastRevisionDraft(session) {
   clearLastSavedRevisionDraftLocal(reviewId, packageId);
   try {
     const qs = new URLSearchParams({ reviewId });
+    if (packageId) qs.set("packageId", packageId);
     if (session.assignedReviewerId) qs.set("reviewerId", session.assignedReviewerId);
     const res = await fetch(`${RELAY_BASE_URL}/api/review/draft?${qs.toString()}`, {
       method: "DELETE",

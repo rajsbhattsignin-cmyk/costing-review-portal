@@ -483,9 +483,9 @@ async function submitReview(newStatus) {
     showToast(newStatus === "approved"
       ? "Approved & signal sent to app!"
       : "Rejected & reasons/signal sent to app!");
-    await renderRevise(activeSession.reviewId);
+    await renderReview(activeSession.reviewId, true);
   } catch (err) {
-    await renderRevise(activeSession.reviewId);
+    await renderReview(activeSession.reviewId, false);
     showToast(`Save failed: ${err.message}`, true);
   }
 }

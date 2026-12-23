@@ -263,50 +263,6 @@ async function postReviewSubmission(session) {
   return await res.json();
 }
 
-async function postRevisionSubmission(session, baselineSession, revisedProducts, revisionNotes, inclusionsExclusions = null) {
-  const reviewedAt = new Date().toISOString();
-  const revisionSummary = buildRevisionDiffSummary(baselineSession, revisedProducts, revisionNotes);
-  const notesText = String(revisionNotes || "").trim();
-
-  const payload = {
-    reviewId: session.reviewId,
-    ownerEstimatorId: session.ownerEstimatorId || "",
-    assignedReviewerId: session.assignedReviewerId || "",
-    projectId: session.projectId,
-    projectName: session.projectName,
-    marginPercent: session.marginPercent,
-    status: "revised",
-    reviewedAt,
-    overallComment: notesText,
-    revisionNotes: notesText,
-    reviewerNotes: notesText,
-    ...(Array.isArray(inclusionsExclusions) ? { inclusionsExclusions } : {}),
-    revisionSummary,
-    revisedProducts,
-    reviewSignal: {
-      reviewId: session.reviewId,
-      projectId: session.projectId,
-      projectName: session.projectName,
-      decision: "revised",
-      decisionLabel: "REVISED & SUBMITTED",
-      decidedAt: reviewedAt,
-      headline: revisionSummary.headline,
-      notifyTarget: "notification_panel"
-    }
-  };
-
-  const res = await fetch(`${RELAY_BASE_URL}/api/review/submit`, {
-    method: "POST",
-    headers: typeof authHeaders === "function"
-      ? authHeaders({ "Content-Type": "application/json" })
-      : { "Content-Type": "application/json" },
-    body: JSON.stringify(payload)
-  });
-  if (res.status === 401 && typeof handleAuthFailure === "function") handleAuthFailure(401);
-  if (!res.ok) throw new Error(`Revision submit failed (${res.status})`);
-  return await res.json();
-}
-
 function lineProfit(cost, markupFraction, isTariff) {
   if (isTariff) return 0;
   return Math.round(cost * markupFraction * 100) / 100;
