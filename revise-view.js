@@ -6,6 +6,7 @@ let reviseLastSavedDraft = null;
 let revisePreviewSnapshot = null;
 let reviseSectionNotesOpen = false;
 let reviseSectionNotesText = "";
+let revisePendingPayload = null;
 
 function openReviseView() {
   if (!activeSession) return;
@@ -208,6 +209,101 @@ function appendIncExcNotesToTarget(targetTextareaId, headingLabel) {
   const existing = String(ta.value || "");
   if (existing.includes(line) || existing.includes(note)) return;
   ta.value = existing ? `${existing}\n${line}` : line;
+}
+
+function collectRevisionNotesBreakdown() {
+  const incExcNote = String(
+    document.getElementById("incExcSectionNotesInput")?.value ?? reviseSectionNotesText ?? ""
+  ).trim();
+  const baseRevisionNotes = String(
+    document.getElementById("reviseNotesInput")?.value ?? ""
+  ).trim();
+
+  const heading = "Revision Notes";
+  const formattedIncExc = incExcNote ? `[Inclusions & Exclusions - ${heading}] ${incExcNote}` : "";
+  const combinedNotes = [baseRevisionNotes, formattedIncExc]
+    .filter(part => part && !baseRevisionNotes.includes(part))
+    .join("\n");
+
+  return {
+    incExcNote,
+    baseRevisionNotes,
+    combinedNotes
+  };
+}
+
+function closeConfirmRevisionModal() {
+  revisePendingPayload = null;
+  const backdrop = document.getElementById("confirmRevisionModal");
+  if (backdrop) {
+    backdrop.classList.remove("open");
+    backdrop.remove();
+  }
+}
+
+function openConfirmRevisionModal(payload) {
+  closeConfirmRevisionModal();
+  revisePendingPayload = payload;
+
+  const incExcDisplay = payload.incExcNote
+    ? escapeHtml(payload.incExcNote)
+    : `<span class="sub">None</span>`;
+  const revNotesDisplay = payload.baseRevisionNotes
+    ? escapeHtml(payload.baseRevisionNotes)
+    : `<span class="sub">None</span>`;
+
+  const backdrop = document.createElement("div");
+  backdrop.id = "confirmRevisionModal";
+  backdrop.className = "modal-backdrop open";
+  backdrop.innerHTML = `
+    <div class="modal-card" style="border-color:var(--blue-soft);" onclick="event.stopPropagation()">
+      <div class="overview-header-row">
+        <h3 class="modal-title" style="color:var(--blue-soft); margin:0;">Confirm Revision</h3>
+        <button type="button" class="btn btn-ghost" onclick="closeConfirmRevisionModal()">✕</button>
+      </div>
+      <div class="sub" style="margin-top:4px;">Review all notes before sending revision for <strong>${escapeHtml(payload.session.projectName || payload.session.reviewId)}</strong>.</div>
+
+      <div style="margin-top:10px; border-top:1px solid var(--border-subtle); padding-top:8px;">
+        <div class="overview-line-label" style="margin-bottom:4px;">Inclusions &amp; Exclusions Notes</div>
+        <div class="overview-line-val" style="white-space:pre-wrap;">${incExcDisplay}</div>
+      </div>
+
+      <div style="margin-top:10px; border-top:1px solid var(--border-subtle); padding-top:8px;">
+        <div class="overview-line-label" style="margin-bottom:4px;">Revision Notes</div>
+        <div class="overview-line-val" style="white-space:pre-wrap;">${revNotesDisplay}</div>
+      </div>
+
+      <div class="modal-actions" style="margin-top:14px;">
+        <button type="button" class="btn btn-ghost" onclick="closeConfirmRevisionModal()">Cancel</button>
+        <button type="button" class="btn btn-revise" onclick="confirmAndSubmitRevision()">Confirm &amp; Send Revision</button>
+      </div>
+    </div>
+  `;
+  backdrop.addEventListener("click", closeConfirmRevisionModal);
+  document.body.appendChild(backdrop);
+}
+
+async function confirmAndSubmitRevision() {
+  const payload = revisePendingPayload;
+  if (!payload) return;
+  closeConfirmRevisionModal();
+
+  const { session, baseline, products, incExc, combinedNotes } = payload;
+
+  try {
+    await postRevisionSubmission(session, baseline, products, combinedNotes, incExc);
+    session.status = "revised";
+    session.inclusionsExclusions = incExc;
+    session.revisionNotes = combinedNotes;
+    session.reviewerNotes = combinedNotes;
+    const historyData = await fetchRevisionHistory(session.reviewId);
+    reviseHistoryEntries = historyData.entries || [];
+    reviseLastSavedDraft = historyData.lastDraft || reviseLastSavedDraft;
+    showToast("Revision sent to app notification panel!");
+    await renderRevise(session.reviewId);
+  } catch (err) {
+    showToast(`Revision failed: ${err.message}`, true);
+  }
 }
 
 function revertReviseDraftToBaseline() {
@@ -704,6 +800,7 @@ async function renderRevise(reviewId) {
     revisePreviewSnapshot = null;
     reviseSectionNotesOpen = false;
     reviseSectionNotesText = "";
+    closeConfirmRevisionModal();
 
     const historyData = await fetchRevisionHistory(reviewId);
     reviseHistoryEntries = historyData.entries || [];
@@ -807,22 +904,17 @@ async function submitReviseCosting() {
     reviseDraftSession.marginPercent = syncedMargin;
     activeSession.marginPercent = syncedMargin;
   }
-  appendIncExcNotesToTarget("reviseNotesInput", "Revision Notes");
-  const notes = document.getElementById("reviseNotesInput")?.value || "";
+
+  const notesBreakdown = collectRevisionNotesBreakdown();
   const incExc = normalizeIncExcItems(reviseDraftSession.inclusionsExclusions);
 
-  try {
-    await postRevisionSubmission(activeSession, reviseBaseline, reviseDraftSession.products, notes, incExc);
-    activeSession.status = "revised";
-    activeSession.inclusionsExclusions = incExc;
-    activeSession.revisionNotes = notes;
-    activeSession.reviewerNotes = notes;
-    const historyData = await fetchRevisionHistory(activeSession.reviewId);
-    reviseHistoryEntries = historyData.entries || [];
-    reviseLastSavedDraft = historyData.lastDraft || reviseLastSavedDraft;
-    showToast("Revision sent to app notification panel!");
-    await renderRevise(activeSession.reviewId);
-  } catch (err) {
-    showToast(`Revision failed: ${err.message}`, true);
-  }
+  openConfirmRevisionModal({
+    session: activeSession,
+    baseline: reviseBaseline,
+    products: reviseDraftSession.products,
+    incExc,
+    incExcNote: notesBreakdown.incExcNote,
+    baseRevisionNotes: notesBreakdown.baseRevisionNotes,
+    combinedNotes: notesBreakdown.combinedNotes
+  });
 }
