@@ -159,6 +159,11 @@ function resolveSelectedHistoryKey(state, submittedEntries, originalEntries, has
     const match = submittedEntries.find(e => isApprovedRevisionEntry(e));
     if (match) return `rev:${match.revisionId}`;
   }
+  // If submitted revisions exist in this cycle, default active/loaded target to the latest submitted revision
+  // rather than stamping the immutable original estimator package as LOADED.
+  if (submittedEntries.length > 0) {
+    return `rev:${submittedEntries[0].revisionId}`;
+  }
   if (hasBaseline) return "baseline";
   if (originalEntries.length > 0) return `orig:${originalEntries[0].revisionId || "0"}`;
   return "";
@@ -188,14 +193,15 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     Boolean(draft),
     Boolean(baseline)
   );
+  const latestSubmittedId = submittedEntries.length > 0 ? String(submittedEntries[0].revisionId || "").trim() : "";
 
-  // Immutable original / received row
+  // Immutable original / received row (never gets LOADED when submitted revisions exist)
   let receivedRowHtml = "";
   if (baseline) {
     const rowKey = "baseline";
     const isPreviewing = hasPreview && selectedKey === rowKey;
-    const isLoaded = !hasPreview && selectedKey === rowKey;
-    const isEditing = isRevise && isLoaded && Boolean(st.isEditing);
+    const isLoaded = !hasPreview && selectedKey === rowKey && submittedEntries.length === 0;
+    const isEditing = isRevise && !hasPreview && selectedKey === rowKey && Boolean(st.isEditing);
     const rowStyle = isPreviewing
       ? "background:rgba(122,162,247,0.16); border-left:3px solid var(--blue-soft);"
       : (isLoaded ? "background:rgba(66,184,158,0.08); border-left:3px solid var(--teal);" : "");
@@ -219,7 +225,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     `;
   }
 
-  // Draft row
+  // Draft row (distinct DRAFT chip; only LOADED if explicitly active draft and not in preview)
   let draftRowHtml = "";
   if (draft) {
     const rowKey = "draft";
@@ -269,8 +275,9 @@ function renderSharedRevisionHistoryCard(mode = "review") {
 
         const rowKey = `rev:${entry.revisionId}`;
         const isPreviewing = hasPreview && selectedKey === rowKey;
-        const isLoaded = !hasPreview && selectedKey === rowKey;
-        const isEditing = isRevise && isLoaded && Boolean(st.isEditing);
+        const isLatestSubmitted = Boolean(latestSubmittedId) && String(entry.revisionId || "").trim() === latestSubmittedId;
+        const isLoaded = !hasPreview && (selectedKey === rowKey || (!draft && isLatestSubmitted));
+        const isEditing = isRevise && !hasPreview && selectedKey === rowKey && Boolean(st.isEditing);
         const rowStyle = isPreviewing
           ? "background:rgba(122,162,247,0.16); border-left:3px solid var(--blue-soft);"
           : (isLoaded ? "background:rgba(66,184,158,0.08); border-left:3px solid var(--teal);" : "");

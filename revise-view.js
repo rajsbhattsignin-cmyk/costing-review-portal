@@ -353,7 +353,6 @@ function syncReviseEditingState() {
   const currentNotes = notesEl ? String(notesEl.value || "") : "";
   const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, currentNotes);
   const canSaveRevision = !isReviewMode && hasSaveableRevisionChanges(diff, currentNotes);
-  const isEditingCurrent = !isReviewMode && hasActiveReviseEdits(currentNotes);
 
   const saveBtn = document.querySelector('button[aria-label="Save Draft"]');
   if (saveBtn) {
@@ -361,39 +360,6 @@ function syncReviseEditingState() {
     saveBtn.style.background = canSaveRevision ? "rgba(66,184,158,0.14)" : "rgba(255,255,255,0.02)";
     saveBtn.style.borderColor = canSaveRevision ? "rgba(66,184,158,0.38)" : "var(--border-subtle)";
     saveBtn.style.color = canSaveRevision ? "#75d4be" : "#646e80";
-  }
-
-  const pkgId = typeof getRevisionHistoryPackageToken === "function"
-    ? getRevisionHistoryPackageToken(reviseDraftSession)
-    : (typeof getRevisePackageToken === "function" ? getRevisePackageToken(reviseDraftSession) : "");
-
-  if (typeof setRevisionHistoryState === "function") {
-    setRevisionHistoryState({
-      open: reviseHistoryOpen,
-      entries: dedupeReviseHistoryEntries(reviseHistoryEntries),
-      lastDraft: reviseLastSavedDraft,
-      baseline: reviseBaseline,
-      packageId: pkgId,
-      activeKind: reviseLoadedSourceKind,
-      activeRevisionId: reviseLoadedRevisionId,
-      previewKind: "",
-      previewRevisionId: "",
-      isEditing: isEditingCurrent
-    });
-  }
-
-  if (typeof renderSharedRevisionHistoryCard === "function") {
-    const historyCardHtml = renderSharedRevisionHistoryCard("revise");
-    const existingCard = document.querySelector('[data-revise-history-card="1"]');
-    if (existingCard) {
-      const tmp = document.createElement("div");
-      tmp.innerHTML = historyCardHtml;
-      const nextCard = tmp.firstElementChild;
-      if (nextCard) {
-        nextCard.setAttribute("data-revise-history-card", "1");
-        existingCard.replaceWith(nextCard);
-      }
-    }
   }
 }
 
@@ -886,8 +852,13 @@ async function discardSavedDraftInRevise() {
   reviseLastSavedDraft = null;
   reviseDraftNoticeDismissed = false;
   reviseDraftSession = reviseBaseline ? cloneReviseSession(reviseBaseline) : null;
-  reviseLoadedSourceKind = "received";
-  reviseLoadedRevisionId = "";
+  const latestSubmitted = reviseHistoryEntries.find(e =>
+    typeof isOriginalSubmissionEntry === "function" ? !isOriginalSubmissionEntry(e) : true
+  );
+  reviseLoadedSourceKind = latestSubmitted && isApprovedHistoryEntry(latestSubmitted)
+    ? "approved"
+    : (latestSubmitted ? "revised" : "received");
+  reviseLoadedRevisionId = latestSubmitted?.revisionId || "";
   showToast("Draft discarded.");
   paintReviseView(false);
 }
