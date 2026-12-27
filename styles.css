@@ -290,6 +290,55 @@ html, body {
   border-color: #4a4e59;
 }
 
+/* Revision History Timeline (calm rails, minimal chips) */
+.history-inspect-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(86, 156, 214, 0.12);
+  border: 1px solid rgba(156, 220, 254, 0.35);
+  margin-bottom: 8px;
+}
+
+.history-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-top: 1px solid var(--border-subtle);
+  border-left: 3px solid transparent;
+  flex-wrap: wrap;
+  transition: background 0.14s, border-color 0.14s;
+}
+
+.history-row:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.history-row--active {
+  background: rgba(124, 232, 213, 0.07);
+  border-left-color: var(--teal);
+}
+
+.history-row--preview {
+  background: rgba(86, 156, 214, 0.14);
+  border-left-color: var(--blue-soft);
+}
+
+.history-row--draft {
+  background: rgba(245, 158, 11, 0.08);
+  border-left-color: var(--waste-amber);
+}
+
+.history-row--baseline {
+  opacity: 0.88;
+}
+
 /* Standalone Margin & Totals Strip — uniformly compact + lighter accent surface */
 .margin-totals-card {
   position: -webkit-sticky;
@@ -891,6 +940,18 @@ textarea:focus {
   background: var(--accent-soft);
   color: var(--blue-soft);
   border: 1px solid rgba(156, 220, 254, 0.45);
+}
+
+.badge-draft {
+  background: var(--amber-soft);
+  color: var(--waste-amber);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.badge-baseline {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+  border: 1px solid var(--border-subtle);
 }
 
 .empty-state {
