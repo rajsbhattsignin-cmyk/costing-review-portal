@@ -20,6 +20,8 @@ let revisionHistoryState = {
   onReviseClosePreview: null
 };
 
+const HISTORY_DEDUPE_WINDOW_MS = 10000;
+
 function setRevisionHistoryState(patch = {}) {
   revisionHistoryState = {
     ...revisionHistoryState,
@@ -45,23 +47,47 @@ function isOriginalSubmissionEntry(entry) {
   return id.startsWith("orig-") || status === "ORIGINAL SUBMISSION" || Number(entry.revisionNumber) === 0;
 }
 
+function buildHistoryContentKey(entry) {
+  if (!entry || typeof entry !== "object") return "";
+  const s = entry.summary || {};
+  return [
+    String(entry.packageId || "").trim().toLowerCase(),
+    String(entry.status || "").trim().toLowerCase(),
+    String(s.headline || "").trim().toLowerCase(),
+    Number(s.editedProducts ?? 0) || 0,
+    Number(s.addedProducts ?? 0) || 0,
+    Number(s.addedAddOns ?? 0) || 0,
+    Number(s.costDelta ?? 0) || 0,
+    String(entry.notes || "").trim()
+  ].join("|");
+}
+
 function dedupeHistoryEntries(entries) {
   if (!Array.isArray(entries)) return [];
-  const seen = new Set();
+  const seenIds = new Set();
+  const recentByContent = new Map();
   const out = [];
-  for (const entry of entries) {
+
+  const sorted = [...entries].sort(
+    (a, b) => (Date.parse(b?.submittedAt || 0) || 0) - (Date.parse(a?.submittedAt || 0) || 0)
+  );
+
+  for (const entry of sorted) {
     if (!entry || typeof entry !== "object") continue;
     const revId = String(entry.revisionId || "").trim();
-    const fallbackKey = [
-      String(entry.packageId || "").trim(),
-      String(entry.status || "").trim().toLowerCase(),
-      String(entry.submittedAt || "").trim(),
-      String(entry.summary?.headline || "").trim(),
-      String(entry.notes || "").trim()
-    ].join("|");
-    const key = revId || fallbackKey;
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
+    if (revId && seenIds.has(revId)) continue;
+
+    const contentKey = buildHistoryContentKey(entry);
+    const ts = Date.parse(entry.submittedAt || "");
+    if (contentKey && Number.isFinite(ts)) {
+      const prevTs = recentByContent.get(contentKey);
+      if (prevTs !== undefined && Math.abs(prevTs - ts) <= HISTORY_DEDUPE_WINDOW_MS) {
+        continue;
+      }
+      recentByContent.set(contentKey, ts);
+    }
+
+    if (revId) seenIds.add(revId);
     out.push(entry);
   }
   return out;
@@ -105,13 +131,49 @@ function buildViewButtonHtml({ isPreviewingHere, isLoadedHere, onClickAttr, labe
   return `<button type="button" class="btn btn-ghost" onclick="${onClickAttr}">${escapeHtml(labelOverride || "View")}</button>`;
 }
 
+function resolveSelectedHistoryKey(state, submittedEntries, originalEntries, hasDraft, hasBaseline) {
+  const hasPreview = Boolean(state.previewKind);
+  if (hasPreview) {
+    if (state.previewKind === "draft") return "draft";
+    if (state.previewKind === "received") return "baseline";
+    if (state.previewRevisionId) {
+      const match = submittedEntries.find(e => e.revisionId === state.previewRevisionId);
+      if (match) return `rev:${match.revisionId}`;
+    }
+    if (state.previewKind === "approved") {
+      const match = submittedEntries.find(e => isApprovedRevisionEntry(e));
+      if (match) return `rev:${match.revisionId}`;
+    }
+    return "preview:other";
+  }
+
+  const activeKind = state.activeKind || "received";
+  const activeRevisionId = String(state.activeRevisionId || "").trim();
+
+  if (activeKind === "draft" && hasDraft) return "draft";
+  if (activeRevisionId) {
+    const match = submittedEntries.find(e => e.revisionId === activeRevisionId);
+    if (match) return `rev:${match.revisionId}`;
+  }
+  if (activeKind === "approved") {
+    const match = submittedEntries.find(e => isApprovedRevisionEntry(e));
+    if (match) return `rev:${match.revisionId}`;
+  }
+  if (hasBaseline) return "baseline";
+  if (originalEntries.length > 0) return `orig:${originalEntries[0].revisionId || "0"}`;
+  return "";
+}
+
 function renderSharedRevisionHistoryCard(mode = "review") {
   const st = revisionHistoryState;
   if (!st.open) return "";
 
   const isRevise = mode === "revise";
   const pkgId = st.packageId || "";
-  const entries = filterEntriesForPackage(st.entries, pkgId);
+  const filtered = filterEntriesForPackage(st.entries, pkgId);
+  const originalEntries = filtered.filter(e => isOriginalSubmissionEntry(e));
+  const submittedEntries = filtered.filter(e => !isOriginalSubmissionEntry(e));
+
   const draft =
     st.lastDraft && (!pkgId || !st.lastDraft.packageId || st.lastDraft.packageId === pkgId)
       ? st.lastDraft
@@ -119,14 +181,20 @@ function renderSharedRevisionHistoryCard(mode = "review") {
   const baseline = st.baseline || null;
 
   const hasPreview = Boolean(st.previewKind);
-  const activeKind = st.activeKind || "received";
-  const activeRevisionId = st.activeRevisionId || "";
+  const selectedKey = resolveSelectedHistoryKey(
+    st,
+    submittedEntries,
+    originalEntries,
+    Boolean(draft),
+    Boolean(baseline)
+  );
 
-  // Received row
+  // Immutable original / received row
   let receivedRowHtml = "";
   if (baseline) {
-    const isPreviewing = hasPreview && st.previewKind === "received";
-    const isLoaded = !hasPreview && activeKind === "received";
+    const rowKey = "baseline";
+    const isPreviewing = hasPreview && selectedKey === rowKey;
+    const isLoaded = !hasPreview && selectedKey === rowKey;
     const isEditing = isRevise && isLoaded && Boolean(st.isEditing);
     const rowStyle = isPreviewing
       ? "background:rgba(122,162,247,0.16); border-left:3px solid var(--blue-soft);"
@@ -143,7 +211,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     receivedRowHtml = `
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap; ${rowStyle}">
         <div>
-          <div class="item-title">${escapeHtml(formatHistoryTimestampSafe(baseline.sentAt))} · <span class="badge badge-pending">RECEIVED</span>${isLoaded ? ` <span class="badge badge-revised">LOADED</span>` : ""}${isPreviewing ? ` <span class="badge badge-revised">PREVIEW</span>` : ""}${isEditing ? ` <span class="badge badge-pending">EDITING</span>` : ""}</div>
+          <div class="item-title">${escapeHtml(formatHistoryTimestampSafe(baseline.sentAt))} · <span class="badge badge-pending">ORIGINAL (IMMUTABLE)</span>${isLoaded ? ` <span class="badge badge-revised">LOADED</span>` : ""}${isPreviewing ? ` <span class="badge badge-revised">PREVIEW</span>` : ""}${isEditing ? ` <span class="badge badge-pending">EDITING</span>` : ""}</div>
           <div class="item-sub">Original estimator package (${(baseline.products || []).length} items · ${escapeHtml(baseline.marginPercent ?? 18)}% margin)</div>
         </div>
         ${actionHtml}
@@ -154,8 +222,9 @@ function renderSharedRevisionHistoryCard(mode = "review") {
   // Draft row
   let draftRowHtml = "";
   if (draft) {
-    const isPreviewing = hasPreview && st.previewKind === "draft";
-    const isLoaded = !hasPreview && activeKind === "draft";
+    const rowKey = "draft";
+    const isPreviewing = hasPreview && selectedKey === rowKey;
+    const isLoaded = !hasPreview && selectedKey === rowKey;
     const isEditing = isRevise && isLoaded && Boolean(st.isEditing);
     const rowStyle = isPreviewing
       ? "background:rgba(122,162,247,0.16); border-left:3px solid var(--blue-soft);"
@@ -190,44 +259,25 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     `;
   }
 
-  // Submitted entries rows
-  const historyRowsHtml = entries.length
-    ? entries.map(entry => {
-        const isOriginalEntry = isOriginalSubmissionEntry(entry);
-        const isApprovedEntry = !isOriginalEntry && isApprovedRevisionEntry(entry);
-        const badgeHtml = isOriginalEntry
-          ? `<span class="badge badge-pending">ORIGINAL (IMMUTABLE)</span>`
-          : (isApprovedEntry
-            ? `<span class="badge badge-approved">APPROVED</span>`
-            : `<span class="badge badge-revised">REVISED &amp; SUBMITTED</span>`);
+  // Submitted revision rows (excluding synthetic original entries)
+  const historyRowsHtml = submittedEntries.length
+    ? submittedEntries.map(entry => {
+        const isApprovedEntry = isApprovedRevisionEntry(entry);
+        const badgeHtml = isApprovedEntry
+          ? `<span class="badge badge-approved">APPROVED</span>`
+          : `<span class="badge badge-revised">REVISED &amp; SUBMITTED</span>`;
 
-        const entryKind = isOriginalEntry ? "received" : (isApprovedEntry ? "approved" : "revised");
-        const isPreviewing =
-          hasPreview &&
-          (st.previewRevisionId
-            ? entry.revisionId === st.previewRevisionId
-            : (st.previewKind === entryKind && (isOriginalEntry || isApprovedEntry)));
-
-        const isLoaded =
-          !hasPreview &&
-          ((activeRevisionId && entry.revisionId === activeRevisionId) ||
-            (!activeRevisionId && isOriginalEntry && activeKind === "received") ||
-            (!activeRevisionId && activeKind === "approved" && isApprovedEntry));
-
+        const rowKey = `rev:${entry.revisionId}`;
+        const isPreviewing = hasPreview && selectedKey === rowKey;
+        const isLoaded = !hasPreview && selectedKey === rowKey;
         const isEditing = isRevise && isLoaded && Boolean(st.isEditing);
         const rowStyle = isPreviewing
           ? "background:rgba(122,162,247,0.16); border-left:3px solid var(--blue-soft);"
           : (isLoaded ? "background:rgba(66,184,158,0.08); border-left:3px solid var(--teal);" : "");
 
         const viewClick = isRevise
-          ? (isPreviewing
-              ? "closeRevisionPreview()"
-              : (isOriginalEntry
-                ? "openReceivedBaselinePreview()"
-                : `openHistoryRevisionPreview('${escapeHtml(entry.revisionId)}')`))
-          : (isOriginalEntry
-            ? `openReviewHistoryPreview('received')`
-            : `openHistoryEntryInRevise('${escapeHtml(entry.revisionId)}')`);
+          ? (isPreviewing ? "closeRevisionPreview()" : `openHistoryRevisionPreview('${escapeHtml(entry.revisionId)}')`)
+          : `openHistoryEntryInRevise('${escapeHtml(entry.revisionId)}')`;
 
         const actionHtml = isRevise
           ? buildViewButtonHtml({ isPreviewingHere: isPreviewing, isLoadedHere: isLoaded, onClickAttr: viewClick })
@@ -252,7 +302,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
   return `
     <div class="overview-card">
       <div class="overview-header-row">
-        <span class="overview-eyebrow">Submitted Revision History (${entries.length})</span>
+        <span class="overview-eyebrow">Submitted Revision History (${submittedEntries.length})</span>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
           ${closePreviewBar}
           <span class="sub">${draft ? `Draft saved: ${escapeHtml(formatHistoryTimestampSafe(draft.savedAt))}` : "No saved draft"}</span>

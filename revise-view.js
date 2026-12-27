@@ -14,23 +14,58 @@ let reviseLoadedRevisionId = "";
 let reviseDraftNoticeDismissed = false;
 let reviseSubmitInFlight = false;
 
+const REVISE_DEDUPE_WINDOW_MS = 10000;
+
+function freezeImmutableSnapshot(obj) {
+  if (!obj || typeof obj !== "object") return obj;
+  Object.freeze(obj);
+  for (const key of Object.keys(obj)) {
+    freezeImmutableSnapshot(obj[key]);
+  }
+  return obj;
+}
+
+function buildReviseEntryContentKey(entry) {
+  if (!entry || typeof entry !== "object") return "";
+  const s = entry.summary || {};
+  return [
+    String(entry.packageId || "").trim().toLowerCase(),
+    String(entry.status || "").trim().toLowerCase(),
+    String(s.headline || "").trim().toLowerCase(),
+    Number(s.editedProducts ?? 0) || 0,
+    Number(s.addedProducts ?? 0) || 0,
+    Number(s.addedAddOns ?? 0) || 0,
+    Number(s.costDelta ?? 0) || 0,
+    String(entry.notes || "").trim()
+  ].join("|");
+}
+
 function dedupeReviseHistoryEntries(entries) {
   if (!Array.isArray(entries)) return [];
-  const seen = new Set();
+  const seenIds = new Set();
+  const recentByContent = new Map();
   const out = [];
-  for (const entry of entries) {
+
+  const sorted = [...entries].sort(
+    (a, b) => (Date.parse(b?.submittedAt || 0) || 0) - (Date.parse(a?.submittedAt || 0) || 0)
+  );
+
+  for (const entry of sorted) {
     if (!entry || typeof entry !== "object") continue;
     const revId = String(entry.revisionId || "").trim();
-    const fallbackKey = [
-      String(entry.packageId || "").trim(),
-      String(entry.status || "").trim().toLowerCase(),
-      String(entry.submittedAt || "").trim(),
-      String(entry.summary?.headline || "").trim(),
-      String(entry.notes || "").trim()
-    ].join("|");
-    const key = revId || fallbackKey;
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
+    if (revId && seenIds.has(revId)) continue;
+
+    const contentKey = buildReviseEntryContentKey(entry);
+    const ts = Date.parse(entry.submittedAt || "");
+    if (contentKey && Number.isFinite(ts)) {
+      const prevTs = recentByContent.get(contentKey);
+      if (prevTs !== undefined && Math.abs(prevTs - ts) <= REVISE_DEDUPE_WINDOW_MS) {
+        continue;
+      }
+      recentByContent.set(contentKey, ts);
+    }
+
+    if (revId) seenIds.add(revId);
     out.push(entry);
   }
   return out;
@@ -41,7 +76,22 @@ function resolveImmutableBaselineSession(session, historyData = null) {
   const localBase = typeof loadOriginalBaselineLocal === "function"
     ? loadOriginalBaselineLocal(session?.reviewId || "", pkgId)
     : null;
+  const serverBaseline = historyData?.baseline && typeof historyData.baseline === "object"
+    ? {
+        ...session,
+        projectName: historyData.baseline.projectName || session?.projectName || "",
+        packageId: historyData.baseline.packageId || session?.packageId || "",
+        products: Array.isArray(historyData.baseline.products) ? historyData.baseline.products : (session?.baselineProducts || session?.products || []),
+        marginPercent: historyData.baseline.marginPercent ?? session?.baselineMarginPercent ?? session?.marginPercent ?? 18,
+        inclusionsExclusions: Array.isArray(historyData.baseline.inclusionsExclusions)
+          ? historyData.baseline.inclusionsExclusions
+          : (session?.baselineInclusionsExclusions ?? session?.inclusionsExclusions ?? []),
+        sentAt: historyData.baseline.sentAt || session?.baselineSentAt || session?.sentAt || ""
+      }
+    : null;
+
   const candidate =
+    serverBaseline ||
     historyData?.originalSubmission ||
     localBase ||
     (Array.isArray(session?.baselineProducts) && session.baselineProducts.length > 0
@@ -54,7 +104,7 @@ function resolveImmutableBaselineSession(session, historyData = null) {
         }
       : session);
 
-  return cloneReviseSession(candidate || { products: [] });
+  return freezeImmutableSnapshot(cloneReviseSession(candidate || { products: [] }));
 }
 
 function isReviewRouteMode() {
@@ -431,7 +481,8 @@ function closeConfirmRevisionModal() {
 
 function openConfirmRevisionModal(payload) {
   closeConfirmRevisionModal();
-  revisePendingPayload = payload;
+  const idempotencyKey = `rev-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  revisePendingPayload = { ...payload, idempotencyKey };
 
   const diff = payload.diff || { editedProducts: 0, addedProducts: 0, addedAddOns: 0, costDelta: 0 };
   const incExcDisplay = payload.incExcNote
@@ -472,7 +523,7 @@ function openConfirmRevisionModal(payload) {
 
       <div class="modal-actions" style="margin-top:14px;">
         <button type="button" class="btn btn-ghost" onclick="closeConfirmRevisionModal()">Cancel</button>
-        <button type="button" class="btn btn-revise" onclick="confirmAndSubmitRevision()">Confirm &amp; Send Revision</button>
+        <button type="button" id="confirmSendRevisionBtn" class="btn btn-revise" onclick="confirmAndSubmitRevision()">Confirm &amp; Send Revision</button>
       </div>
     </div>
   `;
@@ -488,6 +539,9 @@ async function confirmAndSubmitRevision() {
   const payload = revisePendingPayload;
   if (!payload) return;
   reviseSubmitInFlight = true;
+
+  const confirmBtn = document.getElementById("confirmSendRevisionBtn");
+  if (confirmBtn) confirmBtn.disabled = true;
 
   const modalNotesInput = document.getElementById("confirmRevisionNotesInput");
   const editedBaseNotes = modalNotesInput
@@ -506,10 +560,10 @@ async function confirmAndSubmitRevision() {
 
   closeConfirmRevisionModal();
 
-  const { session, baseline, products, incExc } = payload;
+  const { session, baseline, products, incExc, idempotencyKey } = payload;
 
   try {
-    await postRevisionSubmission(session, baseline, products, combinedNotes, incExc);
+    await postRevisionSubmission(session, baseline, products, combinedNotes, incExc, { idempotencyKey });
     session.status = "revised";
     session.inclusionsExclusions = incExc;
     session.revisionNotes = combinedNotes;
@@ -740,12 +794,12 @@ function openHistoryRevisionPreview(revisionId) {
 function openReceivedBaselinePreview() {
   if (!reviseBaseline) return;
   revisePreviewSnapshot = {
-    source: "RECEIVED",
+    source: "ORIGINAL (IMMUTABLE)",
     kind: "received",
     revisionId: "",
     timestamp: reviseBaseline.sentAt || "",
     marginPercent: reviseBaseline.marginPercent ?? 18,
-    notes: "Original estimator package as received.",
+    notes: "Original estimator package as received (immutable).",
     incExcNote: "",
     inclusionsExclusions: normalizeIncExcItems(reviseBaseline.inclusionsExclusions),
     products: cloneReviseSession(reviseBaseline).products
@@ -823,7 +877,7 @@ async function discardSavedDraftInRevise() {
   }
   reviseLastSavedDraft = null;
   reviseDraftNoticeDismissed = false;
-  reviseDraftSession = cloneReviseSession(reviseBaseline);
+  reviseDraftSession = reviseBaseline ? cloneReviseSession(reviseBaseline) : null;
   reviseLoadedSourceKind = "received";
   reviseLoadedRevisionId = "";
   showToast("Draft discarded.");
