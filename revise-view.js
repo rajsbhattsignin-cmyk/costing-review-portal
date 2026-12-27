@@ -12,6 +12,50 @@ let reviseCancelModalOpen = false;
 let reviseLoadedSourceKind = "received";
 let reviseLoadedRevisionId = "";
 let reviseDraftNoticeDismissed = false;
+let reviseSubmitInFlight = false;
+
+function dedupeReviseHistoryEntries(entries) {
+  if (!Array.isArray(entries)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object") continue;
+    const revId = String(entry.revisionId || "").trim();
+    const fallbackKey = [
+      String(entry.packageId || "").trim(),
+      String(entry.status || "").trim().toLowerCase(),
+      String(entry.submittedAt || "").trim(),
+      String(entry.summary?.headline || "").trim(),
+      String(entry.notes || "").trim()
+    ].join("|");
+    const key = revId || fallbackKey;
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(entry);
+  }
+  return out;
+}
+
+function resolveImmutableBaselineSession(session, historyData = null) {
+  const pkgId = typeof getRevisePackageToken === "function" ? getRevisePackageToken(session) : "";
+  const localBase = typeof loadOriginalBaselineLocal === "function"
+    ? loadOriginalBaselineLocal(session?.reviewId || "", pkgId)
+    : null;
+  const candidate =
+    historyData?.originalSubmission ||
+    localBase ||
+    (Array.isArray(session?.baselineProducts) && session.baselineProducts.length > 0
+      ? {
+          ...session,
+          products: session.baselineProducts,
+          marginPercent: session.baselineMarginPercent ?? session.marginPercent ?? 18,
+          inclusionsExclusions: session.baselineInclusionsExclusions ?? session.inclusionsExclusions ?? [],
+          sentAt: session.baselineSentAt || session.sentAt || ""
+        }
+      : session);
+
+  return cloneReviseSession(candidate || { products: [] });
+}
 
 function isReviewRouteMode() {
   const hash = (location.hash || "#/queue").replace(/^#/, "");
@@ -276,7 +320,7 @@ function syncReviseEditingState() {
   if (typeof setRevisionHistoryState === "function") {
     setRevisionHistoryState({
       open: reviseHistoryOpen,
-      entries: reviseHistoryEntries,
+      entries: dedupeReviseHistoryEntries(reviseHistoryEntries),
       lastDraft: reviseLastSavedDraft,
       baseline: reviseBaseline,
       packageId: pkgId,
@@ -440,8 +484,10 @@ function openConfirmRevisionModal(payload) {
 }
 
 async function confirmAndSubmitRevision() {
+  if (reviseSubmitInFlight) return;
   const payload = revisePendingPayload;
   if (!payload) return;
+  reviseSubmitInFlight = true;
 
   const modalNotesInput = document.getElementById("confirmRevisionNotesInput");
   const editedBaseNotes = modalNotesInput
@@ -473,12 +519,14 @@ async function confirmAndSubmitRevision() {
     reviseSectionNotesOpen = false;
     const pkgId = typeof getRevisePackageToken === "function" ? getRevisePackageToken(session) : "";
     const historyData = await fetchRevisionHistory(session.reviewId, pkgId);
-    reviseHistoryEntries = historyData.entries || [];
+    reviseHistoryEntries = dedupeReviseHistoryEntries(historyData.entries || []);
     reviseLastSavedDraft = historyData.lastDraft || null;
     showToast("Revision sent to app notification panel!");
     await renderRevise(session.reviewId);
   } catch (err) {
     showToast(`Revision failed: ${err.message}`, true);
+  } finally {
+    reviseSubmitInFlight = false;
   }
 }
 
@@ -874,7 +922,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
   if (typeof setRevisionHistoryState === "function") {
     setRevisionHistoryState({
       open: reviseHistoryOpen,
-      entries: reviseHistoryEntries,
+      entries: dedupeReviseHistoryEntries(reviseHistoryEntries),
       lastDraft: reviseLastSavedDraft,
       baseline: reviseBaseline,
       packageId: pkgId,
@@ -1233,7 +1281,12 @@ async function renderRevise(reviewId) {
       return;
     }
 
-    reviseBaseline = cloneReviseSession(activeSession);
+    const pkgId = typeof getRevisePackageToken === "function" ? getRevisePackageToken(activeSession) : "";
+    const historyData = await fetchRevisionHistory(reviewId, pkgId);
+    reviseHistoryEntries = dedupeReviseHistoryEntries(historyData.entries || []);
+    reviseLastSavedDraft = historyData.lastDraft || null;
+
+    reviseBaseline = resolveImmutableBaselineSession(activeSession, historyData);
     reviseDraftSession = cloneReviseSession(activeSession);
     reviseActiveEditKey = null;
     reviseHistoryOpen = false;
@@ -1245,11 +1298,6 @@ async function renderRevise(reviewId) {
     reviseLoadedRevisionId = "";
     closeConfirmRevisionModal();
     closeCancelReviseModal();
-
-    const pkgId = typeof getRevisePackageToken === "function" ? getRevisePackageToken(activeSession) : "";
-    const historyData = await fetchRevisionHistory(reviewId, pkgId);
-    reviseHistoryEntries = historyData.entries || [];
-    reviseLastSavedDraft = historyData.lastDraft || null;
 
     const explicitSeed = (typeof reviseSeedSource !== "undefined" && reviseSeedSource) ? reviseSeedSource : null;
     reviseSeedSource = null;

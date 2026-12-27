@@ -37,6 +37,36 @@ function isApprovedRevisionEntry(entry) {
   );
 }
 
+function isOriginalSubmissionEntry(entry) {
+  if (!entry || typeof entry !== "object") return false;
+  if (entry.isOriginalSubmission) return true;
+  const id = String(entry.revisionId || "").trim().toLowerCase();
+  const status = String(entry.status || "").trim().toUpperCase();
+  return id.startsWith("orig-") || status === "ORIGINAL SUBMISSION" || Number(entry.revisionNumber) === 0;
+}
+
+function dedupeHistoryEntries(entries) {
+  if (!Array.isArray(entries)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object") continue;
+    const revId = String(entry.revisionId || "").trim();
+    const fallbackKey = [
+      String(entry.packageId || "").trim(),
+      String(entry.status || "").trim().toLowerCase(),
+      String(entry.submittedAt || "").trim(),
+      String(entry.summary?.headline || "").trim(),
+      String(entry.notes || "").trim()
+    ].join("|");
+    const key = revId || fallbackKey;
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(entry);
+  }
+  return out;
+}
+
 function getRevisionHistoryPackageToken(session) {
   if (!session || typeof session !== "object") return "";
   if (typeof getRevisePackageToken === "function") {
@@ -50,7 +80,7 @@ function getRevisionHistoryPackageToken(session) {
 }
 
 function filterEntriesForPackage(entries, packageId) {
-  const list = Array.isArray(entries) ? entries : [];
+  const list = dedupeHistoryEntries(entries);
   if (!packageId) return list;
   return list.filter(e => e && (!e.packageId || e.packageId === packageId));
 }
@@ -163,21 +193,25 @@ function renderSharedRevisionHistoryCard(mode = "review") {
   // Submitted entries rows
   const historyRowsHtml = entries.length
     ? entries.map(entry => {
-        const isApprovedEntry = isApprovedRevisionEntry(entry);
-        const badgeHtml = isApprovedEntry
-          ? `<span class="badge badge-approved">APPROVED</span>`
-          : `<span class="badge badge-revised">REVISED &amp; SUBMITTED</span>`;
+        const isOriginalEntry = isOriginalSubmissionEntry(entry);
+        const isApprovedEntry = !isOriginalEntry && isApprovedRevisionEntry(entry);
+        const badgeHtml = isOriginalEntry
+          ? `<span class="badge badge-pending">ORIGINAL (IMMUTABLE)</span>`
+          : (isApprovedEntry
+            ? `<span class="badge badge-approved">APPROVED</span>`
+            : `<span class="badge badge-revised">REVISED &amp; SUBMITTED</span>`);
 
-        const entryKind = isApprovedEntry ? "approved" : "revised";
+        const entryKind = isOriginalEntry ? "received" : (isApprovedEntry ? "approved" : "revised");
         const isPreviewing =
           hasPreview &&
           (st.previewRevisionId
             ? entry.revisionId === st.previewRevisionId
-            : (st.previewKind === entryKind && isApprovedEntry));
+            : (st.previewKind === entryKind && (isOriginalEntry || isApprovedEntry)));
 
         const isLoaded =
           !hasPreview &&
           ((activeRevisionId && entry.revisionId === activeRevisionId) ||
+            (!activeRevisionId && isOriginalEntry && activeKind === "received") ||
             (!activeRevisionId && activeKind === "approved" && isApprovedEntry));
 
         const isEditing = isRevise && isLoaded && Boolean(st.isEditing);
@@ -188,8 +222,12 @@ function renderSharedRevisionHistoryCard(mode = "review") {
         const viewClick = isRevise
           ? (isPreviewing
               ? "closeRevisionPreview()"
-              : `openHistoryRevisionPreview('${escapeHtml(entry.revisionId)}')`)
-          : `openHistoryEntryInRevise('${escapeHtml(entry.revisionId)}')`;
+              : (isOriginalEntry
+                ? "openReceivedBaselinePreview()"
+                : `openHistoryRevisionPreview('${escapeHtml(entry.revisionId)}')`))
+          : (isOriginalEntry
+            ? `openReviewHistoryPreview('received')`
+            : `openHistoryEntryInRevise('${escapeHtml(entry.revisionId)}')`);
 
         const actionHtml = isRevise
           ? buildViewButtonHtml({ isPreviewingHere: isPreviewing, isLoadedHere: isLoaded, onClickAttr: viewClick })
