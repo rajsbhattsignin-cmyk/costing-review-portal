@@ -571,12 +571,20 @@ async function confirmAndSubmitRevision() {
     reviseLastSavedDraft = null;
     reviseSectionNotesText = "";
     reviseSectionNotesOpen = false;
+    revisePreviewSnapshot = null;
     const pkgId = typeof getRevisePackageToken === "function" ? getRevisePackageToken(session) : "";
     const historyData = await fetchRevisionHistory(session.reviewId, pkgId);
     reviseHistoryEntries = dedupeReviseHistoryEntries(historyData.entries || []);
     reviseLastSavedDraft = historyData.lastDraft || null;
+
+    const latestSubmitted = reviseHistoryEntries.find(e =>
+      typeof isOriginalSubmissionEntry === "function" ? !isOriginalSubmissionEntry(e) : true
+    );
+    reviseLoadedSourceKind = latestSubmitted && isApprovedHistoryEntry(latestSubmitted) ? "approved" : "revised";
+    reviseLoadedRevisionId = latestSubmitted?.revisionId || "";
+
     showToast("Revision sent to app notification panel!");
-    await renderRevise(session.reviewId);
+    location.hash = `#/review/${encodeURIComponent(session.reviewId)}`;
   } catch (err) {
     showToast(`Revision failed: ${err.message}`, true);
   } finally {
@@ -1348,8 +1356,15 @@ async function renderRevise(reviewId) {
     reviseSectionNotesOpen = false;
     reviseSectionNotesText = "";
     reviseDraftNoticeDismissed = false;
-    reviseLoadedSourceKind = "received";
-    reviseLoadedRevisionId = "";
+
+    const latestSubmittedEntry = reviseHistoryEntries.find(e =>
+      typeof isOriginalSubmissionEntry === "function" ? !isOriginalSubmissionEntry(e) : true
+    );
+    reviseLoadedSourceKind = latestSubmittedEntry
+      ? (isApprovedHistoryEntry(latestSubmittedEntry) ? "approved" : "revised")
+      : "received";
+    reviseLoadedRevisionId = latestSubmittedEntry?.revisionId || "";
+
     closeConfirmRevisionModal();
     closeCancelReviseModal();
 
@@ -1566,4 +1581,3 @@ async function submitReviseCosting() {
     baseRevisionNotes: notesBreakdown.baseRevisionNotes,
     combinedNotes: notesBreakdown.combinedNotes
   });
-}
