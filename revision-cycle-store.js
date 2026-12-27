@@ -18,7 +18,7 @@
     isEditing: false,
     // Separate pointers:
     // 1) latestSubmitted: { kind, revisionId } -> official latest submitted revision in this packageId
-    // 2) inspectionTarget: { kind, revisionId } | null -> row currently being previewed
+    // 2) inspectionTarget: { kind, revisionId } | null -> row currently being inspected
     // 3) workingBase: { kind, revisionId } -> what the current unsent draft was seeded from
     latestSubmitted: { kind: "received", revisionId: "" },
     inspectionTarget: null,
@@ -104,46 +104,48 @@
   }
 
   /**
-   * Pure badge derivation so baseline, latest submitted, draft, and preview
-   * never compete for the same "LOADED" chip.
+   * Pure badge derivation aligned with the simplified timeline:
+   * - Baseline: "Locked" (or "Active" only if no submitted revisions exist)
+   * - Draft: "Draft"
+   * - Latest submitted revision: "Active"
+   * - Inspection target: "Viewing"
    */
   function deriveHistoryBadges(state, row) {
     const s = state || currentCycleState;
     const target = s.inspectionTarget;
     const latest = s.latestSubmitted || { kind: "received", revisionId: "" };
+    const hasSubmitted = Boolean(latest.revisionId);
     const badges = [];
 
     if (!row || typeof row !== "object") return badges;
 
     if (row.role === "baseline") {
-      badges.push({ text: "IMMUTABLE", tone: "muted" });
+      badges.push({ text: hasSubmitted ? "Locked" : "Active", tone: hasSubmitted ? "muted" : "teal" });
       if (target && target.kind === "received") {
-        badges.push({ text: "VIEWING", tone: "info" });
+        badges.push({ text: "Viewing", tone: "info" });
       }
       return badges;
     }
 
     if (row.role === "draft") {
-      badges.push({ text: "DRAFT · UNSENT", tone: "gold" });
+      badges.push({ text: "Draft", tone: "gold" });
       if (target && target.kind === "draft") {
-        badges.push({ text: "VIEWING", tone: "info" });
+        badges.push({ text: "Viewing", tone: "info" });
       }
       return badges;
     }
 
     const rowId = String(row.revisionId || "").trim();
     const isLatest =
-      Boolean(latest.revisionId) &&
+      hasSubmitted &&
       rowId !== "" &&
       latest.revisionId.toLowerCase() === rowId.toLowerCase();
 
     if (isLatest) {
       badges.push({
-        text: latest.kind === "approved" ? "LATEST APPROVED" : "LATEST",
-        tone: "teal"
+        text: "Active",
+        tone: latest.kind === "approved" ? "teal" : "teal"
       });
-    } else {
-      badges.push({ text: "SUBMITTED", tone: "subtle" });
     }
 
     if (
@@ -152,7 +154,7 @@
       rowId !== "" &&
       target.revisionId.toLowerCase() === rowId.toLowerCase()
     ) {
-      badges.push({ text: "VIEWING", tone: "info" });
+      badges.push({ text: "Viewing", tone: "info" });
     }
 
     return badges;

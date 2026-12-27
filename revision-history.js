@@ -121,14 +121,14 @@ function formatHistoryTimestampSafe(iso) {
   return d.toLocaleString();
 }
 
-function buildViewButtonHtml({ isPreviewingHere, isLoadedHere, onClickAttr, labelOverride = "" }) {
+function buildInspectButtonHtml({ isPreviewingHere, isActiveHere, onClickAttr }) {
   if (isPreviewingHere) {
-    return `<button type="button" class="btn btn-revise" style="background:rgba(122,162,247,0.22); border-color:var(--blue-soft); color:#dce8ff;" onclick="${onClickAttr}">${escapeHtml(labelOverride || "Viewing")}</button>`;
+    return `<button type="button" class="btn btn-revise" onclick="${onClickAttr}">Viewing</button>`;
   }
-  if (isLoadedHere) {
-    return `<button type="button" class="btn btn-ghost" style="border-color:rgba(66,184,158,0.55); color:#75d4be; background:rgba(66,184,158,0.10);" onclick="${onClickAttr}">${escapeHtml(labelOverride || "Loaded")}</button>`;
+  if (isActiveHere) {
+    return `<button type="button" class="btn btn-ghost" onclick="${onClickAttr}">Inspect</button>`;
   }
-  return `<button type="button" class="btn btn-ghost" onclick="${onClickAttr}">${escapeHtml(labelOverride || "View")}</button>`;
+  return `<button type="button" class="btn btn-ghost" onclick="${onClickAttr}">Inspect</button>`;
 }
 
 function resolveSelectedHistoryKey(state, submittedEntries, originalEntries, hasDraft, hasBaseline) {
@@ -159,14 +159,29 @@ function resolveSelectedHistoryKey(state, submittedEntries, originalEntries, has
     const match = submittedEntries.find(e => isApprovedRevisionEntry(e));
     if (match) return `rev:${match.revisionId}`;
   }
-  // If submitted revisions exist in this cycle, default active/loaded target to the latest submitted revision
-  // rather than stamping the immutable original estimator package as LOADED.
   if (submittedEntries.length > 0) {
     return `rev:${submittedEntries[0].revisionId}`;
   }
   if (hasBaseline) return "baseline";
   if (originalEntries.length > 0) return `orig:${originalEntries[0].revisionId || "0"}`;
   return "";
+}
+
+function describePreviewTarget(state, submittedEntries, baseline, draft) {
+  if (!state.previewKind) return "";
+  if (state.previewKind === "draft") {
+    return `Draft · ${formatHistoryTimestampSafe(draft?.savedAt)}`;
+  }
+  if (state.previewKind === "received") {
+    return `Baseline · ${formatHistoryTimestampSafe(baseline?.sentAt)}`;
+  }
+  const match = state.previewRevisionId
+    ? submittedEntries.find(e => e.revisionId === state.previewRevisionId)
+    : submittedEntries.find(e => isApprovedRevisionEntry(e));
+  if (match) {
+    return `${match.revisionId || "Revision"} · ${formatHistoryTimestampSafe(match.submittedAt)}`;
+  }
+  return "Snapshot";
 }
 
 function renderSharedRevisionHistoryCard(mode = "review") {
@@ -195,127 +210,131 @@ function renderSharedRevisionHistoryCard(mode = "review") {
   );
   const latestSubmittedId = submittedEntries.length > 0 ? String(submittedEntries[0].revisionId || "").trim() : "";
 
-  // Immutable original / received row (never gets LOADED when submitted revisions exist)
-  let receivedRowHtml = "";
-  if (baseline) {
-    const rowKey = "baseline";
-    const isPreviewing = hasPreview && selectedKey === rowKey;
-    const isLoaded = !hasPreview && selectedKey === rowKey && submittedEntries.length === 0;
-    const isEditing = isRevise && !hasPreview && selectedKey === rowKey && Boolean(st.isEditing);
-    const rowStyle = isPreviewing
-      ? "background:rgba(122,162,247,0.16); border-left:3px solid var(--blue-soft);"
-      : (isLoaded ? "background:rgba(66,184,158,0.08); border-left:3px solid var(--teal);" : "");
-
-    const viewClick = isRevise
-      ? (isPreviewing ? "closeRevisionPreview()" : "openReceivedBaselinePreview()")
-      : `openReviewHistoryPreview('received')`;
-
-    const actionHtml = isRevise
-      ? buildViewButtonHtml({ isPreviewingHere: isPreviewing, isLoadedHere: isLoaded, onClickAttr: viewClick })
-      : `<button type="button" class="btn btn-ghost" onclick="openReviewHistoryPreview('received')">Open</button>`;
-
-    receivedRowHtml = `
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap; ${rowStyle}">
-        <div>
-          <div class="item-title">${escapeHtml(formatHistoryTimestampSafe(baseline.sentAt))} · <span class="badge badge-pending">ORIGINAL (IMMUTABLE)</span>${isLoaded ? ` <span class="badge badge-revised">LOADED</span>` : ""}${isPreviewing ? ` <span class="badge badge-revised">PREVIEW</span>` : ""}${isEditing ? ` <span class="badge badge-pending">EDITING</span>` : ""}</div>
-          <div class="item-sub">Original estimator package (${(baseline.products || []).length} items · ${escapeHtml(baseline.marginPercent ?? 18)}% margin)</div>
+  const inspectBarHtml = isRevise && hasPreview
+    ? `
+      <div class="history-inspect-bar">
+        <span class="sub" style="color:var(--blue-soft); font-weight:600;">Inspecting ${escapeHtml(describePreviewTarget(st, submittedEntries, baseline, draft))}</span>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn btn-revise" onclick="loadPreviewIntoDraft()">Use as Draft</button>
+          <button type="button" class="btn btn-ghost" onclick="closeRevisionPreview()">Done</button>
         </div>
-        ${actionHtml}
       </div>
-    `;
-  }
+    `
+    : "";
 
-  // Draft row (distinct DRAFT chip; only LOADED if explicitly active draft and not in preview)
+  // Draft row (amber rail, single Draft pill)
   let draftRowHtml = "";
   if (draft) {
     const rowKey = "draft";
     const isPreviewing = hasPreview && selectedKey === rowKey;
-    const isLoaded = !hasPreview && selectedKey === rowKey;
-    const isEditing = isRevise && isLoaded && Boolean(st.isEditing);
-    const rowStyle = isPreviewing
-      ? "background:rgba(122,162,247,0.16); border-left:3px solid var(--blue-soft);"
-      : "background:rgba(229,192,123,0.08);";
-
-    const viewClick = isRevise
+    const rowClass = isPreviewing ? "history-row history-row--preview" : "history-row history-row--draft";
+    const inspectClick = isRevise
       ? (isPreviewing ? "closeRevisionPreview()" : "openLastRevisionPreview()")
       : "resumeDraftInRevise()";
 
     const actionHtml = isRevise
       ? `
         <div style="display:flex; gap:6px;">
-          ${buildViewButtonHtml({ isPreviewingHere: isPreviewing, isLoadedHere: isLoaded, onClickAttr: viewClick })}
+          ${buildInspectButtonHtml({ isPreviewingHere: isPreviewing, isActiveHere: false, onClickAttr: inspectClick })}
           <button type="button" class="btn btn-reject" onclick="discardSavedDraftInRevise()">Discard</button>
         </div>
       `
       : `
         <div style="display:flex; gap:6px;">
-          <button type="button" class="btn btn-revise" onclick="resumeDraftInRevise()">Resume Draft</button>
+          <button type="button" class="btn btn-revise" onclick="resumeDraftInRevise()">Resume</button>
           <button type="button" class="btn btn-reject" onclick="discardSavedDraftFromReview()">Discard</button>
         </div>
       `;
 
     draftRowHtml = `
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap; ${rowStyle}">
-        <div>
-          <div class="item-title">${escapeHtml(formatHistoryTimestampSafe(draft.savedAt))} · <span class="badge badge-pending">DRAFT (UNSENT)</span>${isLoaded ? ` <span class="badge badge-revised">LOADED</span>` : ""}${isPreviewing ? ` <span class="badge badge-revised">PREVIEW</span>` : ""}${isEditing ? ` <span class="badge badge-pending">EDITING</span>` : ""}</div>
-          <div class="item-sub">${escapeHtml(draft.summary?.headline || "")}${draft.notes ? ` — ${escapeHtml(draft.notes)}` : ""}</div>
+      <div class="${rowClass}" onclick="${inspectClick}" style="cursor:pointer;">
+        <div style="min-width:0;">
+          <div class="item-title">Draft <span class="badge badge-draft">Unsent</span></div>
+          <div class="item-sub">${escapeHtml(formatHistoryTimestampSafe(draft.savedAt))}${draft.notes ? ` · ${escapeHtml(draft.notes)}` : ""}</div>
         </div>
-        ${actionHtml}
+        <div onclick="event.stopPropagation();">${actionHtml}</div>
       </div>
     `;
   }
 
-  // Submitted revision rows (excluding synthetic original entries)
+  // Submitted revision rows (latest gets Active; older ones stay quiet)
   const historyRowsHtml = submittedEntries.length
     ? submittedEntries.map(entry => {
         const isApprovedEntry = isApprovedRevisionEntry(entry);
-        const badgeHtml = isApprovedEntry
-          ? `<span class="badge badge-approved">APPROVED</span>`
-          : `<span class="badge badge-revised">REVISED &amp; SUBMITTED</span>`;
-
         const rowKey = `rev:${entry.revisionId}`;
         const isPreviewing = hasPreview && selectedKey === rowKey;
         const isLatestSubmitted = Boolean(latestSubmittedId) && String(entry.revisionId || "").trim() === latestSubmittedId;
-        const isLoaded = !hasPreview && (selectedKey === rowKey || (!draft && isLatestSubmitted));
-        const isEditing = isRevise && !hasPreview && selectedKey === rowKey && Boolean(st.isEditing);
-        const rowStyle = isPreviewing
-          ? "background:rgba(122,162,247,0.16); border-left:3px solid var(--blue-soft);"
-          : (isLoaded ? "background:rgba(66,184,158,0.08); border-left:3px solid var(--teal);" : "");
+        const isActive = !hasPreview && isLatestSubmitted;
 
-        const viewClick = isRevise
+        const rowClass = isPreviewing
+          ? "history-row history-row--preview"
+          : (isActive ? "history-row history-row--active" : "history-row");
+
+        const statusBadge = isActive
+          ? `<span class="badge ${isApprovedEntry ? "badge-approved" : "badge-revised"}">Active</span>`
+          : (isApprovedEntry ? `<span class="badge badge-approved">Approved</span>` : "");
+
+        const inspectClick = isRevise
           ? (isPreviewing ? "closeRevisionPreview()" : `openHistoryRevisionPreview('${escapeHtml(entry.revisionId)}')`)
           : `openHistoryEntryInRevise('${escapeHtml(entry.revisionId)}')`;
 
-        const actionHtml = isRevise
-          ? buildViewButtonHtml({ isPreviewingHere: isPreviewing, isLoadedHere: isLoaded, onClickAttr: viewClick })
-          : `<button type="button" class="btn btn-ghost" onclick="${viewClick}">Open in Revise</button>`;
+        const actionHtml = buildInspectButtonHtml({
+          isPreviewingHere: isPreviewing,
+          isActiveHere: isActive,
+          onClickAttr: inspectClick
+        });
 
         return `
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:6px 8px; border-top:1px solid var(--border-subtle); flex-wrap:wrap; ${rowStyle}">
-            <div>
-              <div class="item-title">${escapeHtml(formatHistoryTimestampSafe(entry.submittedAt))} · ${badgeHtml}${isLoaded ? ` <span class="badge badge-revised">LOADED</span>` : ""}${isPreviewing ? ` <span class="badge badge-revised">PREVIEW</span>` : ""}${isEditing ? ` <span class="badge badge-pending">EDITING</span>` : ""}</div>
-              <div class="item-sub">${escapeHtml(entry.summary?.headline || "")}${entry.notes ? ` — ${escapeHtml(entry.notes)}` : ""}</div>
+          <div class="${rowClass}" ${isActive ? 'aria-current="true"' : ""} onclick="${inspectClick}" style="cursor:pointer;">
+            <div style="min-width:0;">
+              <div class="item-title">${escapeHtml(entry.revisionId || "Revision")} ${statusBadge}</div>
+              <div class="item-sub">${escapeHtml(formatHistoryTimestampSafe(entry.submittedAt))}${entry.summary?.headline ? ` · ${escapeHtml(entry.summary.headline)}` : ""}${entry.notes ? ` · ${escapeHtml(entry.notes)}` : ""}</div>
             </div>
-            ${actionHtml}
+            <div onclick="event.stopPropagation();">${actionHtml}</div>
           </div>
         `;
       }).join("")
-    : `<div class="sub" style="padding:6px 2px;">No submitted revisions logged yet.</div>`;
+    : `<div class="sub" style="padding:6px 2px;">No submitted revisions yet.</div>`;
 
-  const closePreviewBar = isRevise && hasPreview
-    ? `<button type="button" class="btn btn-ghost" onclick="closeRevisionPreview()">Exit Preview</button>`
-    : "";
+  // Immutable baseline row (only Active when no submitted revisions exist)
+  let receivedRowHtml = "";
+  if (baseline) {
+    const rowKey = "baseline";
+    const isPreviewing = hasPreview && selectedKey === rowKey;
+    const isActive = !hasPreview && submittedEntries.length === 0;
+    const rowClass = isPreviewing
+      ? "history-row history-row--preview"
+      : (isActive ? "history-row history-row--active" : "history-row history-row--baseline");
+
+    const inspectClick = isRevise
+      ? (isPreviewing ? "closeRevisionPreview()" : "openReceivedBaselinePreview()")
+      : "openReviewHistoryPreview('received')";
+
+    const actionHtml = buildInspectButtonHtml({
+      isPreviewingHere: isPreviewing,
+      isActiveHere: isActive,
+      onClickAttr: inspectClick
+    });
+
+    receivedRowHtml = `
+      <div class="${rowClass}" ${isActive ? 'aria-current="true"' : ""} onclick="${inspectClick}" style="cursor:pointer;">
+        <div style="min-width:0;">
+          <div class="item-title">🔒 Baseline ${isActive ? `<span class="badge badge-revised">Active</span>` : `<span class="badge badge-baseline">Locked</span>`}</div>
+          <div class="item-sub">${escapeHtml(formatHistoryTimestampSafe(baseline.sentAt))} · ${(baseline.products || []).length} items · ${escapeHtml(baseline.marginPercent ?? 18)}% margin</div>
+        </div>
+        <div onclick="event.stopPropagation();">${actionHtml}</div>
+      </div>
+    `;
+  }
 
   return `
     <div class="overview-card">
       <div class="overview-header-row">
-        <span class="overview-eyebrow">Submitted Revision History (${submittedEntries.length})</span>
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          ${closePreviewBar}
-          <span class="sub">${draft ? `Draft saved: ${escapeHtml(formatHistoryTimestampSafe(draft.savedAt))}` : "No saved draft"}</span>
-        </div>
+        <span class="overview-eyebrow">Revision History</span>
+        <span class="sub">${submittedEntries.length} ${submittedEntries.length === 1 ? "revision" : "revisions"}</span>
       </div>
-      <div style="margin-top:6px;">${draftRowHtml}${historyRowsHtml}${receivedRowHtml}</div>
+      ${inspectBarHtml}
+      <div style="margin-top:4px;">${draftRowHtml}${historyRowsHtml}${receivedRowHtml}</div>
     </div>
   `;
 }
