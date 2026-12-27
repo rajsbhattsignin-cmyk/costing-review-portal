@@ -1581,3 +1581,4 @@ async function submitReviseCosting() {
     baseRevisionNotes: notesBreakdown.baseRevisionNotes,
     combinedNotes: notesBreakdown.combinedNotes
   });
+}
