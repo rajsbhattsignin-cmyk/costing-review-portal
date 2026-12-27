@@ -104,6 +104,49 @@ function cloneReviseSession(session) {
   };
 }
 
+function createImmutableBaselineSnapshot(session, fallbackSession = null) {
+  const source =
+    (Array.isArray(session?.baselineProducts) && session.baselineProducts.length
+      ? {
+          ...session,
+          products: session.baselineProducts,
+          marginPercent: session.baselineMarginPercent ?? session.marginPercent ?? 18,
+          inclusionsExclusions: session.baselineInclusionsExclusions ?? session.inclusionsExclusions ?? []
+        }
+      : null) ||
+    (Array.isArray(fallbackSession?.products) && fallbackSession.products.length
+      ? fallbackSession
+      : session);
+
+  const cloned = cloneReviseSession(source || { products: [] });
+  return {
+    reviewId: String(session?.reviewId || fallbackSession?.reviewId || ""),
+    packageId: getRevisePackageToken(session) || getRevisePackageToken(fallbackSession) || "",
+    projectId: String(session?.projectId || fallbackSession?.projectId || ""),
+    projectName: String(session?.projectName || fallbackSession?.projectName || ""),
+    marginPercent: Number(
+      session?.baselineMarginPercent ??
+      fallbackSession?.marginPercent ??
+      session?.marginPercent ??
+      18
+    ),
+    sentAt: String(
+      session?.baselineSentAt ||
+      fallbackSession?.baselineSentAt ||
+      fallbackSession?.sentAt ||
+      session?.sentAt ||
+      ""
+    ),
+    inclusionsExclusions: dedupeInclusionsExclusions(
+      session?.baselineInclusionsExclusions ??
+      fallbackSession?.inclusionsExclusions ??
+      session?.inclusionsExclusions ??
+      []
+    ),
+    products: cloned.products
+  };
+}
+
 function buildRevisionDiffSummary(baseline, revisedProducts, notes) {
   const baseProducts = Array.isArray(baseline?.products) ? baseline.products : [];
   const baseById = new Map(baseProducts.map(p => [p.id, p]));
@@ -184,12 +227,19 @@ function getReviseHistoryStorageKey(reviewId, packageId = "") {
   return packageId ? `${base}:${packageId}` : base;
 }
 
+function getReviseBaselineStorageKey(reviewId, packageId = "") {
+  const base = `revise_baseline:${getReviseScopePrefix()}${String(reviewId || "")}`;
+  return packageId ? `${base}:${packageId}` : base;
+}
+
 function pruneReviseLocalKeysForReview(reviewId, keepPackageId = "") {
   try {
     const prefixDraft = getReviseDraftStorageKey(reviewId, "");
     const prefixHist = getReviseHistoryStorageKey(reviewId, "");
+    const prefixBase = getReviseBaselineStorageKey(reviewId, "");
     const keepDraft = keepPackageId ? getReviseDraftStorageKey(reviewId, keepPackageId) : "";
     const keepHist = keepPackageId ? getReviseHistoryStorageKey(reviewId, keepPackageId) : "";
+    const keepBase = keepPackageId ? getReviseBaselineStorageKey(reviewId, keepPackageId) : "";
 
     const keysToRemove = [];
     for (let i = 0; i < localStorage.length; i++) {
@@ -197,6 +247,7 @@ function pruneReviseLocalKeysForReview(reviewId, keepPackageId = "") {
       if (!k) continue;
       if (k.startsWith(prefixDraft) && k !== keepDraft) keysToRemove.push(k);
       if (k.startsWith(prefixHist) && k !== keepHist) keysToRemove.push(k);
+      if (k.startsWith(prefixBase) && k !== keepBase) keysToRemove.push(k);
     }
     keysToRemove.forEach(k => localStorage.removeItem(k));
   } catch {}
@@ -217,6 +268,24 @@ function writeLocalJson(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {}
+}
+
+function loadOriginalBaselineLocal(reviewId, packageId = "") {
+  return readLocalJson(getReviseBaselineStorageKey(reviewId, packageId), null);
+}
+
+function ensureOriginalBaselineLocal(session, fallbackSession = null) {
+  const reviewId = String(session?.reviewId || fallbackSession?.reviewId || "").trim();
+  if (!reviewId) return null;
+  const packageId = getRevisePackageToken(session) || getRevisePackageToken(fallbackSession) || "";
+  const key = getReviseBaselineStorageKey(reviewId, packageId);
+  const existing = readLocalJson(key, null);
+  if (existing && Array.isArray(existing.products) && existing.products.length) {
+    return existing;
+  }
+  const snapshot = createImmutableBaselineSnapshot(session, fallbackSession);
+  writeLocalJson(key, snapshot);
+  return snapshot;
 }
 
 function loadLastSavedRevisionDraft(reviewId, packageId = "") {
@@ -252,10 +321,54 @@ function appendRevisionHistoryLocal(reviewId, entry, packageId = "") {
   return next;
 }
 
+function buildOriginalSubmissionHistoryEntry(baseline, session) {
+  if (!baseline || !Array.isArray(baseline.products)) return null;
+  const pkg = baseline.packageId || getRevisePackageToken(session) || "";
+  const marginPct = baseline.marginPercent ?? session?.marginPercent ?? 18;
+  const calc = computeTotals({ ...(session || {}), products: baseline.products }, marginPct);
+  const submittedAt = baseline.sentAt || session?.baselineSentAt || session?.sentAt || "";
+  return {
+    revisionId: `orig-${baseline.reviewId || session?.reviewId || ""}-${pkg || "v0"}`,
+    revisionNumber: 0,
+    isOriginalSubmission: true,
+    readOnly: true,
+    reviewId: baseline.reviewId || session?.reviewId || "",
+    packageId: pkg,
+    projectId: baseline.projectId || session?.projectId || "",
+    projectName: baseline.projectName || session?.projectName || "",
+    marginPercent: marginPct,
+    totalCost: calc.totalCost,
+    totalProfit: calc.totalProfit,
+    totalSales: calc.totalSales,
+    totals: {
+      totalCost: calc.totalCost,
+      totalProfit: calc.totalProfit,
+      totalSales: calc.totalSales
+    },
+    submittedAt,
+    status: "ORIGINAL SUBMISSION",
+    notes: "Original estimator package (immutable)",
+    inclusionsExclusions: dedupeInclusionsExclusions(baseline.inclusionsExclusions || []),
+    summary: {
+      headline: "Original estimator submission",
+      editedProducts: 0,
+      addedProducts: 0,
+      addedAddOns: 0,
+      baseCost: calc.totalCost,
+      revisedCost: calc.totalCost,
+      costDelta: 0,
+      salesPreviewDelta: 0,
+      notes: ""
+    },
+    products: cloneReviseSession(baseline).products
+  };
+}
+
 async function saveLastRevisionDraft(session, baselineSession, draftSession, notes, draftMeta = {}) {
   const savedAt = new Date().toISOString();
   const packageId = getRevisePackageToken(session) || getRevisePackageToken(baselineSession) || draftMeta.packageId || "";
-  const summary = buildRevisionDiffSummary(baselineSession, draftSession.products, notes);
+  const lockedBaseline = ensureOriginalBaselineLocal(session, baselineSession) || baselineSession;
+  const summary = buildRevisionDiffSummary(lockedBaseline, draftSession.products, notes);
   const inclusionsExclusions = dedupeInclusionsExclusions(draftSession.inclusionsExclusions || []);
   const record = {
     draftId: draftMeta.draftId || `draft-${session.reviewId}`,
@@ -313,6 +426,7 @@ async function clearLastRevisionDraft(session) {
 async function fetchRevisionHistory(reviewId, packageId = "") {
   const localHistory = packageId ? loadRevisionHistoryLocal(reviewId, packageId) : [];
   const localLastDraft = packageId ? loadLastSavedRevisionDraft(reviewId, packageId) : null;
+  let localBaseline = packageId ? loadOriginalBaselineLocal(reviewId, packageId) : null;
 
   try {
     const qs = new URLSearchParams({ reviewId });
@@ -322,14 +436,34 @@ async function fetchRevisionHistory(reviewId, packageId = "") {
     });
     if (res.status === 401 && typeof handleAuthFailure === "function") {
       handleAuthFailure(401);
-      return { entries: localHistory, lastDraft: localLastDraft };
+      return { entries: localHistory, lastDraft: localLastDraft, originalSubmission: localBaseline };
     }
     if (res.ok) {
       const data = await res.json();
       const serverPkgId = String(data?.packageId || packageId || "").trim();
       if (serverPkgId) {
         pruneReviseLocalKeysForReview(reviewId, serverPkgId);
+        if (!localBaseline) {
+          localBaseline = loadOriginalBaselineLocal(reviewId, serverPkgId);
+        }
       }
+      if (data?.baselineProducts && Array.isArray(data.baselineProducts) && data.baselineProducts.length) {
+        const serverBaseline = createImmutableBaselineSnapshot({
+          reviewId,
+          packageId: serverPkgId,
+          projectId: data.projectId || reviewId,
+          projectName: data.projectName || "",
+          baselineProducts: data.baselineProducts,
+          baselineMarginPercent: data.baselineMarginPercent,
+          baselineInclusionsExclusions: data.baselineInclusionsExclusions,
+          baselineSentAt: data.baselineSentAt
+        });
+        if (serverPkgId) {
+          writeLocalJson(getReviseBaselineStorageKey(reviewId, serverPkgId), serverBaseline);
+        }
+        localBaseline = serverBaseline;
+      }
+
       const serverEntries = (Array.isArray(data?.entries) ? data.entries : []).filter(e =>
         e && (!serverPkgId || !e.packageId || e.packageId === serverPkgId)
       );
@@ -356,20 +490,30 @@ async function fetchRevisionHistory(reviewId, packageId = "") {
       if (serverDraft && serverPkgId) {
         writeLocalJson(getReviseDraftStorageKey(reviewId, serverPkgId), serverDraft);
       }
-      return { entries: merged, lastDraft };
+      const originalEntry = buildOriginalSubmissionHistoryEntry(localBaseline, { reviewId, packageId: serverPkgId });
+      const entriesWithOriginal = originalEntry && !merged.some(e => e.isOriginalSubmission)
+        ? [...merged, originalEntry]
+        : merged;
+      return { entries: entriesWithOriginal, lastDraft, originalSubmission: localBaseline };
     }
   } catch {}
 
-  return { entries: localHistory, lastDraft: localLastDraft };
+  const originalEntry = buildOriginalSubmissionHistoryEntry(localBaseline, { reviewId, packageId });
+  const entriesWithOriginal = originalEntry && !localHistory.some(e => e.isOriginalSubmission)
+    ? [...localHistory, originalEntry]
+    : localHistory;
+  return { entries: entriesWithOriginal, lastDraft: localLastDraft, originalSubmission: localBaseline };
 }
 
 async function postRevisionSubmission(session, baselineSession, revisedProducts, revisionNotes, inclusionsExclusions = null) {
   const reviewedAt = new Date().toISOString();
   const revisionId = `rev-${Date.now()}`;
   const packageId = getRevisePackageToken(session) || getRevisePackageToken(baselineSession) || "";
-  const revisionSummary = buildRevisionDiffSummary(baselineSession, revisedProducts, revisionNotes);
+  // Lock the original estimator package once per packageId so revisions never overwrite it.
+  const lockedBaseline = ensureOriginalBaselineLocal(session, baselineSession) || baselineSession;
+  const revisionSummary = buildRevisionDiffSummary(lockedBaseline, revisedProducts, revisionNotes);
   const clonedProducts = cloneReviseSession({ ...session, products: revisedProducts }).products;
-  const marginPct = session.marginPercent ?? baselineSession?.marginPercent ?? 18;
+  const marginPct = session.marginPercent ?? lockedBaseline?.marginPercent ?? 18;
   const calc = computeTotals({ ...session, products: clonedProducts }, marginPct);
   const summaryById = new Map((calc.productSummaries || []).map(ps => [ps.productId, ps]));
   const enrichedProducts = clonedProducts.map(p => {
@@ -422,6 +566,10 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
     revisionNotes: String(revisionNotes || "").trim(),
     reviewerNotes: String(revisionNotes || "").trim(),
     inclusionsExclusions: resolvedIncExc,
+    baselineProducts: lockedBaseline?.products || [],
+    baselineMarginPercent: lockedBaseline?.marginPercent ?? marginPct,
+    baselineInclusionsExclusions: dedupeInclusionsExclusions(lockedBaseline?.inclusionsExclusions || []),
+    baselineSentAt: lockedBaseline?.sentAt || session.baselineSentAt || session.sentAt || "",
     revisionSummary,
     revisedProducts: enrichedProducts,
     reviewSignal: {
