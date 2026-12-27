@@ -99,9 +99,7 @@ function cloneReviseSession(session) {
 
   return {
     ...session,
-    inclusionsExclusions: Array.isArray(session.inclusionsExclusions)
-      ? session.inclusionsExclusions.map(item => ({ ...item }))
-      : [],
+    inclusionsExclusions: dedupeInclusionsExclusions(session.inclusionsExclusions || []),
     products
   };
 }
@@ -258,9 +256,7 @@ async function saveLastRevisionDraft(session, baselineSession, draftSession, not
   const savedAt = new Date().toISOString();
   const packageId = getRevisePackageToken(session) || getRevisePackageToken(baselineSession) || draftMeta.packageId || "";
   const summary = buildRevisionDiffSummary(baselineSession, draftSession.products, notes);
-  const inclusionsExclusions = Array.isArray(draftSession.inclusionsExclusions)
-    ? draftSession.inclusionsExclusions.map(item => ({ ...item }))
-    : [];
+  const inclusionsExclusions = dedupeInclusionsExclusions(draftSession.inclusionsExclusions || []);
   const record = {
     draftId: draftMeta.draftId || `draft-${session.reviewId}`,
     status: "draft",
@@ -402,9 +398,11 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
     totalProfit: calc.totalProfit,
     totalSales: calc.totalSales
   };
-  const resolvedIncExc = Array.isArray(inclusionsExclusions)
-    ? inclusionsExclusions
-    : (Array.isArray(session.inclusionsExclusions) ? session.inclusionsExclusions : []);
+  const resolvedIncExc = dedupeInclusionsExclusions(
+    Array.isArray(inclusionsExclusions)
+      ? inclusionsExclusions
+      : (Array.isArray(session.inclusionsExclusions) ? session.inclusionsExclusions : [])
+  );
 
   const payload = {
     reviewId: session.reviewId,

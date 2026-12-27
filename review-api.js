@@ -47,9 +47,26 @@ function computeAddOnCost(addOn, parentCost) {
   return Math.round(qty * rate * 100) / 100;
 }
 
+function dedupeInclusionsExclusions(rawList) {
+  if (!Array.isArray(rawList)) return [];
+  const map = new Map();
+  for (const item of rawList) {
+    if (!item || typeof item !== "object") continue;
+    const key = String(item.key ?? item.Key ?? "").trim();
+    const text = String(item.text ?? item.Text ?? key).trim();
+    const category = String(item.category ?? item.Category ?? "").trim();
+    const state = String(item.state ?? item.State ?? "Included").trim();
+    if (!text && !key) continue;
+    const dedupeKey = `${category.toLowerCase()}|${(key || text).toLowerCase()}`;
+    map.set(dedupeKey, { ...item, key: key || text, text: text || key, category, state });
+  }
+  return Array.from(map.values());
+}
+
 function normalizeSession(raw) {
   if (!raw) return null;
   const reviewId = String(raw.reviewId || raw.ProjectId || "").trim();
+  const packageId = String(raw.packageId || raw.PackageId || "").trim();
   const projectName = String(raw.projectName || raw.ProjectName || "Untitled Project").trim();
   const projectAddress = String(raw.projectAddress || raw.ProjectAddress || "").trim();
   const gcRaw = raw.gcName ?? raw.GCName ?? raw.gcs ?? raw.GCs ?? "";
@@ -139,6 +156,7 @@ function normalizeSession(raw) {
 
   return {
     reviewId,
+    packageId,
     projectId: reviewId,
     ownerEstimatorId: String(raw.ownerEstimatorId || ""),
     assignedReviewerId: String(raw.assignedReviewerId || ""),
@@ -149,7 +167,7 @@ function normalizeSession(raw) {
     designerName,
     scopeNotes,
     addendumRevisionNotes: addendumNotes,
-    inclusionsExclusions: Array.isArray(rawIncExc) ? rawIncExc : [],
+    inclusionsExclusions: dedupeInclusionsExclusions(rawIncExc),
     marginPercent,
     status,
     sentAt: raw.sentAt || raw.SavedAtUtc || "",
@@ -175,14 +193,17 @@ async function fetchQueue() {
   return data.map(item => ({
     ...item,
     reviewId: String(item.reviewId || item.ProjectId || "").trim(),
+    packageId: String(item.packageId || item.PackageId || "").trim(),
     projectName: String(item.projectName || item.ProjectName || "Untitled Project").trim(),
     marginPercent: item.marginPercent ?? item.MarginPercent ?? 18,
     status: String(item.status || "pending")
   }));
 }
 
-async function fetchReview(id) {
-  const res = await fetch(`${RELAY_BASE_URL}/api/review?id=${encodeURIComponent(id)}`, {
+async function fetchReview(id, packageId = "") {
+  const params = new URLSearchParams({ id });
+  if (packageId) params.set("packageId", packageId);
+  const res = await fetch(`${RELAY_BASE_URL}/api/review?${params.toString()}`, {
     headers: typeof authHeaders === "function" ? authHeaders() : {}
   });
   if (res.status === 401 && typeof handleAuthFailure === "function") handleAuthFailure(401);
@@ -192,10 +213,11 @@ async function fetchReview(id) {
   return normalizeSession(raw);
 }
 
-async function fetchReviewPayload(id, { estimatorId = "", reviewerId = "" } = {}) {
+async function fetchReviewPayload(id, { estimatorId = "", reviewerId = "", packageId = "" } = {}) {
   const params = new URLSearchParams({ id });
   if (estimatorId) params.set("estimatorId", estimatorId);
   if (reviewerId) params.set("reviewerId", reviewerId);
+  if (packageId) params.set("packageId", packageId);
   const res = await fetch(`${RELAY_BASE_URL}/api/review/payload?${params.toString()}`, {
     headers: typeof authHeaders === "function" ? authHeaders() : {}
   });
@@ -230,11 +252,13 @@ async function postReviewSubmission(session) {
 
   const signalPayload = {
     ...session,
+    packageId: session.packageId || "",
     approvalNotes,
     revisionNotes,
     reviewerNotes,
     reviewSignal: {
       reviewId: session.reviewId,
+      packageId: session.packageId || "",
       projectId: session.projectId,
       projectName: session.projectName,
       decision: session.status,
