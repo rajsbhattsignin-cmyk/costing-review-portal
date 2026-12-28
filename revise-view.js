@@ -52,6 +52,14 @@ function hasMeaningfulReviseProducts(products) {
   );
 }
 
+function isReviseOriginalEntry(entry) {
+  if (!entry || typeof entry !== "object") return false;
+  if (typeof isOriginalSubmissionEntry === "function") {
+    return Boolean(isOriginalSubmissionEntry(entry));
+  }
+  return Boolean(entry.isOriginalSubmission || Number(entry.revisionNumber) === 0);
+}
+
 function buildReviseEntryContentKey(entry) {
   if (!entry || typeof entry !== "object") return "";
   const s = entry.summary || {};
@@ -105,7 +113,7 @@ function resolveImmutableBaselineSession(session, historyData = null) {
     : null;
   const entries = Array.isArray(historyData?.entries) ? historyData.entries : [];
   const historyOriginal = entries.find(
-    e => e && (e.isOriginalSubmission || Number(e.revisionNumber) === 0) && hasMeaningfulReviseProducts(e.products)
+    e => e && isReviseOriginalEntry(e) && hasMeaningfulReviseProducts(e.products)
   );
 
   const serverBaseline =
@@ -156,9 +164,7 @@ function resolveImmutableBaselineSession(session, historyData = null) {
 function getDraftStalenessWarning(lastDraft, entries = []) {
   if (!lastDraft || typeof lastDraft !== "object") return "";
   const draftBaseRev = String(lastDraft.baseRevisionId || "").trim();
-  const submitted = (Array.isArray(entries) ? entries : []).filter(
-    e => e && !(typeof isOriginalSubmissionEntry === "function" ? isOriginalSubmissionEntry(e) : false)
-  );
+  const submitted = (Array.isArray(entries) ? entries : []).filter(e => e && !isReviseOriginalEntry(e));
   const latestSubmitted = submitted[0] || null;
   const latestRevId = String(latestSubmitted?.revisionId || "").trim();
 
@@ -688,24 +694,22 @@ async function confirmAndSubmitRevision() {
     reviseDraftWarning = "";
     reviseSectionNotesText = "";
     reviseSectionNotesOpen = false;
-    const pkgId = typeof getRevisePackageToken === "function" ? getRevisePackageToken(session) : "";
-    const historyData = await fetchRevisionHistory(session.reviewId, pkgId);
-    reviseHistoryEntries = dedupeReviseHistoryEntries(historyData.entries || []);
-    reviseLastSavedDraft = historyData.lastDraft || null;
-
-    const latestSubmitted = reviseHistoryEntries.find(e =>
-      typeof isOriginalSubmissionEntry === "function" ? !isOriginalSubmissionEntry(e) : true
-    );
-    reviseLoadedSourceKind = latestSubmitted && isApprovedHistoryEntry(latestSubmitted) ? "approved" : "revised";
-    reviseLoadedRevisionId = latestSubmitted?.revisionId || "";
-    reviseSelectionState = {
-      mode: "edit",
-      targetKind: reviseLoadedSourceKind,
-      targetId: reviseLoadedRevisionId
-    };
+    revisePendingPayload = null;
 
     showToast("Revision sent to app notification panel!");
-    location.hash = `#/review/${encodeURIComponent(session.reviewId)}`;
+    if (typeof completeRevisionSubmissionToQueue === "function") {
+      completeRevisionSubmissionToQueue();
+    } else {
+      activeSession = null;
+      reviseSeedSource = null;
+      reviseLoadDraftOnEntry = false;
+      loadApprovedInReviseMode = false;
+      if ((location.hash || "") === "#/queue" && typeof renderQueue === "function") {
+        await renderQueue();
+      } else {
+        location.hash = "#/queue";
+      }
+    }
   } catch (err) {
     showToast(`Revision failed: ${err.message}`, true);
   } finally {
@@ -947,9 +951,7 @@ async function discardSavedDraftInRevise() {
   reviseDraftWarning = "";
   reviseDraftNoticeDismissed = false;
   reviseDraftSession = reviseBaseline ? cloneReviseSession(reviseBaseline) : null;
-  const latestSubmitted = reviseHistoryEntries.find(e =>
-    typeof isOriginalSubmissionEntry === "function" ? !isOriginalSubmissionEntry(e) : true
-  );
+  const latestSubmitted = reviseHistoryEntries.find(e => !isReviseOriginalEntry(e));
   reviseLoadedSourceKind = latestSubmitted && isApprovedHistoryEntry(latestSubmitted)
     ? "approved"
     : (latestSubmitted ? "revised" : "received");
@@ -1416,13 +1418,11 @@ async function renderRevise(reviewId) {
     reviseSectionNotesText = "";
     reviseDraftNoticeDismissed = false;
 
-    const latestSubmittedEntry = reviseHistoryEntries.find(e =>
-      typeof isOriginalSubmissionEntry === "function" ? !isOriginalSubmissionEntry(e) : true
-    );
+    const latestSubmittedEntry = reviseHistoryEntries.find(e => !isReviseOriginalEntry(e));
     reviseLoadedSourceKind = latestSubmittedEntry
       ? (isApprovedHistoryEntry(latestSubmittedEntry) ? "approved" : "revised")
       : "received";
-    reviseLoadedRevisionId = latestSubmittedEntry?.revisionId || "";
+    reviseLoadedRevisionId = String(historyData?.latestRevisionId || latestSubmittedEntry?.revisionId || "").trim();
 
     closeConfirmRevisionModal();
     closeCancelReviseModal();
@@ -1467,6 +1467,17 @@ async function renderRevise(reviewId) {
       });
       reviseLoadedSourceKind = isApprovedHistoryEntry(approvedSource) ? "approved" : "revised";
       reviseLoadedRevisionId = approvedSource.revisionId || "";
+    } else if (latestSubmittedEntry && Array.isArray(latestSubmittedEntry.products) && latestSubmittedEntry.products.length > 0) {
+      reviseDraftSession = cloneReviseSession({
+        ...reviseDraftSession,
+        marginPercent: latestSubmittedEntry.marginPercent ?? reviseDraftSession.marginPercent,
+        inclusionsExclusions: Array.isArray(latestSubmittedEntry.inclusionsExclusions) && latestSubmittedEntry.inclusionsExclusions.length > 0
+          ? latestSubmittedEntry.inclusionsExclusions
+          : reviseDraftSession.inclusionsExclusions,
+        products: latestSubmittedEntry.products
+      });
+      reviseLoadedSourceKind = isApprovedHistoryEntry(latestSubmittedEntry) ? "approved" : "revised";
+      reviseLoadedRevisionId = latestSubmittedEntry.revisionId || "";
     }
 
     reviseSelectionState = {
@@ -1475,7 +1486,7 @@ async function renderRevise(reviewId) {
       targetId: String(reviseLoadedRevisionId || "")
     };
 
-    const latestHistoryEntry = reviseHistoryEntries[0] || null;
+    const latestHistoryEntry = latestSubmittedEntry || reviseHistoryEntries[0] || null;
     const rawCarriedNotes = shouldLoadDraft
       ? String(reviseLastSavedDraft.notes || "").trim()
       : (isApprovedPackage
