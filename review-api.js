@@ -410,6 +410,16 @@ function clearLastSavedRevisionDraftLocal(reviewId, packageId = "") {
   } catch {}
 }
 
+function reconcileBaselineWithOriginalEntry(baseline, originalEntry) {
+  if (!baseline && !originalEntry) return null;
+  if (!baseline) return originalEntry;
+  if (!originalEntry || originalEntry.marginPercent == null) return baseline;
+  return {
+    ...baseline,
+    marginPercent: originalEntry.marginPercent
+  };
+}
+
 async function fetchRevisionHistory(reviewId, packageId = "") {
   const localHistory = packageId ? loadRevisionHistoryLocal(reviewId, packageId) : [];
   const localLastDraft = packageId ? loadLastSavedRevisionDraft(reviewId, packageId) : null;
@@ -423,12 +433,14 @@ async function fetchRevisionHistory(reviewId, packageId = "") {
     });
     if (res.status === 401 && typeof handleAuthFailure === "function") {
       handleAuthFailure(401);
+      const localOriginalEntry = localHistory.find(e => e && (e.isOriginalSubmission || Number(e.revisionNumber) === 0)) || null;
+      const resolvedBaseline = reconcileBaselineWithOriginalEntry(localBaseline, localOriginalEntry);
       const latestLocal = localHistory.find(e => !e?.isOriginalSubmission) || null;
       return {
         entries: localHistory,
         lastDraft: localLastDraft,
-        originalSubmission: localBaseline,
-        baseline: localBaseline,
+        originalSubmission: resolvedBaseline,
+        baseline: resolvedBaseline,
         latestRevisionId: latestLocal?.revisionId || ""
       };
     }
@@ -490,13 +502,15 @@ async function fetchRevisionHistory(reviewId, packageId = "") {
       const entriesWithOriginal = originalEntry && !merged.some(e => e.isOriginalSubmission)
         ? [...merged, originalEntry]
         : merged;
+      const serverOriginalEntry = serverEntries.find(e => e && (e.isOriginalSubmission || Number(e.revisionNumber) === 0)) || null;
+      const resolvedBaseline = reconcileBaselineWithOriginalEntry(localBaseline, serverOriginalEntry);
       const latestSubmitted = entriesWithOriginal.find(e => !e?.isOriginalSubmission) || null;
       const latestRevisionId = String(data?.latestRevisionId || latestSubmitted?.revisionId || "").trim();
       return {
         entries: entriesWithOriginal,
         lastDraft,
-        originalSubmission: localBaseline,
-        baseline: localBaseline,
+        originalSubmission: resolvedBaseline,
+        baseline: resolvedBaseline,
         latestRevisionId
       };
     }
@@ -506,12 +520,14 @@ async function fetchRevisionHistory(reviewId, packageId = "") {
   const entriesWithOriginal = originalEntry && !localHistory.some(e => e.isOriginalSubmission)
     ? [...localHistory, originalEntry]
     : localHistory;
+  const localOriginalEntry = entriesWithOriginal.find(e => e && (e.isOriginalSubmission || Number(e.revisionNumber) === 0)) || null;
+  const resolvedBaseline = reconcileBaselineWithOriginalEntry(localBaseline, localOriginalEntry);
   const latestSubmitted = entriesWithOriginal.find(e => !e?.isOriginalSubmission) || null;
   return {
     entries: entriesWithOriginal,
     lastDraft: localLastDraft,
-    originalSubmission: localBaseline,
-    baseline: localBaseline,
+    originalSubmission: resolvedBaseline,
+    baseline: resolvedBaseline,
     latestRevisionId: latestSubmitted?.revisionId || ""
   };
 }
