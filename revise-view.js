@@ -342,7 +342,9 @@ function findApprovedSnapshotEntry(session, entries, lastDraft) {
 
 function hasActiveReviseEdits(currentNotes = "") {
   if (revisePreviewSnapshot || !reviseBaseline || !reviseDraftSession) return false;
-  const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, currentNotes);
+  const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, currentNotes, {
+    revisedMarginPercent: reviseDraftSession.marginPercent
+  });
   return hasSaveableRevisionChanges(diff, currentNotes);
 }
 
@@ -351,7 +353,9 @@ function syncReviseEditingState() {
   const isReviewMode = isReviewRouteMode();
   const notesEl = document.getElementById("reviseNotesInput");
   const currentNotes = notesEl ? String(notesEl.value || "") : "";
-  const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, currentNotes);
+  const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, currentNotes, {
+    revisedMarginPercent: reviseDraftSession.marginPercent
+  });
   const canSaveRevision = !isReviewMode && hasSaveableRevisionChanges(diff, currentNotes);
 
   const saveBtn = document.querySelector('button[aria-label="Save Draft"]');
@@ -450,7 +454,8 @@ function openConfirmRevisionModal(payload) {
   const idempotencyKey = `rev-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   revisePendingPayload = { ...payload, idempotencyKey };
 
-  const diff = payload.diff || { editedProducts: 0, addedProducts: 0, addedAddOns: 0, costDelta: 0 };
+  const diff = payload.diff || { editedProducts: 0, addedProducts: 0, addedAddOns: 0, costDelta: 0, salesDelta: 0 };
+  const salesDelta = Number(diff.salesDelta ?? diff.salesPreviewDelta ?? 0);
   const incExcDisplay = payload.incExcNote
     ? escapeHtml(payload.incExcNote)
     : `<span class="sub">None</span>`;
@@ -466,11 +471,12 @@ function openConfirmRevisionModal(payload) {
       </div>
       <div class="sub" style="margin-top:4px;">Review changes and notes before sending revision for <strong>${escapeHtml(payload.session.projectName || payload.session.reviewId)}</strong>.</div>
 
-      <div class="revise-summary-strip" style="margin-top:10px;">
+      <div class="revise-summary-strip" style="margin-top:10px; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr));">
         <div class="kpi-box"><div class="kpi-label">Edited Items</div><div class="kpi-val">${diff.editedProducts}</div></div>
         <div class="kpi-box"><div class="kpi-label">New Items</div><div class="kpi-val" style="color:var(--teal);">+${diff.addedProducts}</div></div>
         <div class="kpi-box"><div class="kpi-label">New Add-Ons</div><div class="kpi-val" style="color:var(--blue-soft);">+${diff.addedAddOns}</div></div>
-        <div class="kpi-box"><div class="kpi-label">Cost Delta</div><div class="kpi-val" style="color:var(--gold);">${fmtMoney(diff.costDelta)}</div></div>
+        <div class="kpi-box"><div class="kpi-label">Δ Cost</div><div class="kpi-val" style="color:var(--gold);">${diff.costDelta >= 0 ? "+" : "-"}${fmtMoney(Math.abs(diff.costDelta))}</div></div>
+        <div class="kpi-box"><div class="kpi-label">Δ Sales</div><div class="kpi-val" style="color:var(--teal);">${salesDelta >= 0 ? "+" : "-"}${fmtMoney(Math.abs(salesDelta))}</div></div>
       </div>
 
       <div style="margin-top:10px; border-top:1px solid var(--border-subtle); padding-top:8px;">
@@ -574,7 +580,9 @@ function openCancelReviseModal() {
   if (!activeSession) return;
   const notes = document.getElementById("reviseNotesInput")?.value || "";
   const diff = reviseBaseline && reviseDraftSession
-    ? buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, notes)
+    ? buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, notes, {
+        revisedMarginPercent: reviseDraftSession.marginPercent
+      })
     : { editedProducts: 0, addedProducts: 0, addedAddOns: 0 };
 
   if (!hasSaveableRevisionChanges(diff, notes)) {
@@ -625,7 +633,9 @@ async function discardReviseAndReturnToReview() {
 async function saveReviseAndReturnToReview() {
   if (!activeSession || !reviseBaseline || !reviseDraftSession) return;
   const breakdown = collectRevisionNotesBreakdown();
-  const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, breakdown.combinedNotes);
+  const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, breakdown.combinedNotes, {
+    revisedMarginPercent: reviseDraftSession.marginPercent
+  });
   if (hasSaveableRevisionChanges(diff, breakdown.combinedNotes)) {
     const pkgId = typeof getRevisePackageToken === "function"
       ? (getRevisePackageToken(activeSession) || getRevisePackageToken(reviseBaseline))
@@ -819,7 +829,9 @@ function loadPreviewIntoDraft() {
 async function saveReviseDraftAction() {
   if (!activeSession || !reviseBaseline || !reviseDraftSession) return;
   const breakdown = collectRevisionNotesBreakdown();
-  const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, breakdown.combinedNotes);
+  const diff = buildRevisionDiffSummary(reviseBaseline, reviseDraftSession.products, breakdown.combinedNotes, {
+    revisedMarginPercent: reviseDraftSession.marginPercent
+  });
   if (!hasSaveableRevisionChanges(diff, breakdown.combinedNotes)) {
     showToast("No changes to save.");
     return;
@@ -883,6 +895,9 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
   const selectedKind = isPreview ? (revisePreviewSnapshot.kind || "revised") : reviseLoadedSourceKind;
   const selectedRevisionId = isPreview ? (revisePreviewSnapshot.revisionId || "") : reviseLoadedRevisionId;
 
+  const costDelta = Number(diff?.costDelta ?? 0);
+  const salesDelta = Number(diff?.salesDelta ?? diff?.salesPreviewDelta ?? 0);
+
   const draftNoticeHtml = (!isPreview && reviseLastSavedDraft && !reviseDraftNoticeDismissed) ? `
     <div class="overview-card" style="border-color:rgba(229,192,123,0.45); background:#25221b;">
       <div class="overview-header-row">
@@ -938,11 +953,12 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
           </button>
         </div>
       </div>
-      <div class="revise-summary-strip">
+      <div class="revise-summary-strip" style="grid-template-columns:repeat(auto-fit, minmax(110px, 1fr));">
         <div class="kpi-box"><div class="kpi-label">Edited Items</div><div class="kpi-val">${diff.editedProducts}</div></div>
         <div class="kpi-box"><div class="kpi-label">New Items</div><div class="kpi-val" style="color:var(--teal);">+${diff.addedProducts}</div></div>
         <div class="kpi-box"><div class="kpi-label">New Add-Ons</div><div class="kpi-val" style="color:var(--blue-soft);">+${diff.addedAddOns}</div></div>
-        <div class="kpi-box"><div class="kpi-label">Cost Delta</div><div class="kpi-val" style="color:var(--gold);">${fmtMoney(diff.costDelta)}</div></div>
+        <div class="kpi-box"><div class="kpi-label">Δ Cost</div><div class="kpi-val" style="color:var(--gold);">${costDelta >= 0 ? "+" : "-"}${fmtMoney(Math.abs(costDelta))}</div></div>
+        <div class="kpi-box"><div class="kpi-label">Δ Sales</div><div class="kpi-val" style="color:var(--teal);">${salesDelta >= 0 ? "+" : "-"}${fmtMoney(Math.abs(salesDelta))}</div></div>
       </div>
     </div>
   `;
@@ -1265,17 +1281,23 @@ function paintReviseView(focusEditor = false) {
   const calc = computeTotals(displaySession, displaySession.marginPercent);
   const diff = isPreview && revisePreviewSnapshot.kind === "received"
     ? {
-        headline: "0 edited · +0 items · +0 add-ons · Δ Cost +$0.00",
+        headline: "0 edited · +0 items · +0 add-ons · Δ Cost +$0.00 · Δ Sales +$0.00",
         editedProducts: 0,
         addedProducts: 0,
+        removedProducts: 0,
         addedAddOns: 0,
         baseCost: calc.totalCost,
         revisedCost: calc.totalCost,
+        baseSales: calc.totalSales,
+        revisedSales: calc.totalSales,
         costDelta: 0,
+        salesDelta: 0,
         salesPreviewDelta: 0,
         notes: preservedNotes
       }
-    : buildRevisionDiffSummary(reviseBaseline, displaySession.products, preservedNotes);
+    : buildRevisionDiffSummary(reviseBaseline, displaySession.products, preservedNotes, {
+        revisedMarginPercent: displaySession.marginPercent
+      });
 
   root.innerHTML = buildReviseHtml(displaySession, calc, expandedProductIds, diff, isPreview, preservedNotes);
 
@@ -1550,7 +1572,8 @@ async function submitReviseCosting() {
   const diff = buildRevisionDiffSummary(
     reviseBaseline,
     reviseDraftSession.products,
-    notesBreakdown.combinedNotes
+    notesBreakdown.combinedNotes,
+    { revisedMarginPercent: reviseDraftSession.marginPercent }
   );
 
   openConfirmRevisionModal({

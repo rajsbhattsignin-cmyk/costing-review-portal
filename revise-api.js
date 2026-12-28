@@ -147,57 +147,121 @@ function createImmutableBaselineSnapshot(session, fallbackSession = null) {
   };
 }
 
-function buildRevisionDiffSummary(baseline, revisedProducts, notes) {
-  const baseProducts = Array.isArray(baseline?.products) ? baseline.products : [];
-  const baseById = new Map(baseProducts.map(p => [p.id, p]));
+function getDiffProductKey(product, fallbackIdx = 0) {
+  const id = String(product?.id || "").trim();
+  if (id) return `id:${id.toLowerCase()}`;
+  const tag = String(product?.tag || "").trim().toLowerCase();
+  const unit = String(product?.unit || "").trim().toLowerCase();
+  return tag ? `tag:${tag}|${unit}` : `idx:${fallbackIdx}`;
+}
 
-  let editedProducts = 0;
-  let addedProducts = 0;
-  let addedAddOns = 0;
+function getDiffAddOnKey(addOn, fallbackIdx = 0) {
+  const key = String(addOn?.lineId || addOn?.id || "").trim();
+  if (key) return `id:${key.toLowerCase()}`;
+  const desc = String(addOn?.description || "").trim().toLowerCase();
+  const rule = String(addOn?.qtyRule || "").trim().toLowerCase();
+  return desc ? `desc:${desc}|${rule}` : `idx:${fallbackIdx}`;
+}
 
-  const baseMargin = baseline?.marginPercent ?? 18;
-  const baseCalc = computeTotals(cloneReviseSession(baseline || { products: [] }), baseMargin);
-  const revCalc = computeTotals(
-    cloneReviseSession({ ...(baseline || {}), products: revisedProducts }),
-    baseMargin
+function diffApproxEqual(a, b, eps = 1e-4) {
+  return Math.abs((Number(a) || 0) - (Number(b) || 0)) <= eps;
+}
+
+function buildRevisionDiffSummary(baseline, revisedProducts, notes, options = {}) {
+  const baseMargin = Math.min(99, Math.max(0, Number(baseline?.marginPercent ?? 18) || 0));
+  const revMargin = Math.min(
+    99,
+    Math.max(0, Number(options?.revisedMarginPercent ?? baseMargin) || 0)
   );
 
-  for (const rp of (revisedProducts || [])) {
-    const bp = baseById.get(rp.id);
+  const baseClone = cloneReviseSession({
+    ...(baseline || {}),
+    marginPercent: baseMargin,
+    products: Array.isArray(baseline?.products) ? baseline.products : []
+  });
+  const revClone = cloneReviseSession({
+    ...(baseline || {}),
+    marginPercent: revMargin,
+    products: Array.isArray(revisedProducts) ? revisedProducts : []
+  });
+
+  const baseProducts = baseClone.products || [];
+  const revProducts = revClone.products || [];
+
+  const baseByKey = new Map();
+  baseProducts.forEach((p, idx) => {
+    baseByKey.set(getDiffProductKey(p, idx), p);
+  });
+
+  const revKeys = new Set();
+  let editedProducts = 0;
+  let addedProducts = 0;
+  let removedProducts = 0;
+  let addedAddOns = 0;
+
+  revProducts.forEach((rp, idx) => {
+    const key = getDiffProductKey(rp, idx);
+    revKeys.add(key);
+    const bp = baseByKey.get(key);
+
     if (!bp) {
       addedProducts += 1;
       addedAddOns += (rp.addOns || []).length;
-      continue;
+      return;
     }
 
     const changed =
-      Number(rp.takeoffQty || 0) !== Number(bp.takeoffQty || 0) ||
-      Number(rp.orderQty || 0) !== Number(bp.orderQty || 0) ||
-      Number(rp.wasteRatio || 0) !== Number(bp.wasteRatio || 0) ||
-      Number(rp.supplyUnitCostRate || 0) !== Number(bp.supplyUnitCostRate || 0);
+      !diffApproxEqual(rp.takeoffQty, bp.takeoffQty, 1e-4) ||
+      !diffApproxEqual(rp.orderQty, bp.orderQty, 1e-4) ||
+      !diffApproxEqual(rp.wasteRatio, bp.wasteRatio, 1e-6) ||
+      !diffApproxEqual(rp.supplyUnitCostRate, bp.supplyUnitCostRate, 1e-2) ||
+      String(rp.description || "").trim() !== String(bp.description || "").trim() ||
+      String(rp.unit || "").trim() !== String(bp.unit || "").trim();
 
     if (changed) editedProducts += 1;
 
-    const baseAddOnIds = new Set((bp.addOns || []).map(a => a.id));
-    for (const ra of (rp.addOns || [])) {
-      if (!baseAddOnIds.has(ra.id)) addedAddOns += 1;
+    const baseAddOnKeys = new Set(
+      (bp.addOns || []).map((a, aIdx) => getDiffAddOnKey(a, aIdx))
+    );
+    (rp.addOns || []).forEach((ra, aIdx) => {
+      if (!baseAddOnKeys.has(getDiffAddOnKey(ra, aIdx))) {
+        addedAddOns += 1;
+      }
+    });
+  });
+
+  baseProducts.forEach((bp, idx) => {
+    if (!revKeys.has(getDiffProductKey(bp, idx))) {
+      removedProducts += 1;
     }
-  }
+  });
+
+  const baseCalc = computeTotals(baseClone, baseMargin);
+  const revCalc = computeTotals(revClone, revMargin);
 
   const costDelta = reviseRound2(revCalc.totalCost - baseCalc.totalCost);
-  const salesPreviewDelta = reviseRound2(revCalc.totalSales - baseCalc.totalSales);
-  const sign = costDelta >= 0 ? "+" : "-";
-  const headline = `${editedProducts} edited · +${addedProducts} items · +${addedAddOns} add-ons · Δ Cost ${sign}${fmtMoney(Math.abs(costDelta))}`;
+  const salesDelta = reviseRound2(revCalc.totalSales - baseCalc.totalSales);
+  const costSign = costDelta >= 0 ? "+" : "-";
+  const salesSign = salesDelta >= 0 ? "+" : "-";
+
+  const headline =
+    `${editedProducts} edited · +${addedProducts} items · +${addedAddOns} add-ons` +
+    ` · Δ Cost ${costSign}${fmtMoney(Math.abs(costDelta))}` +
+    ` · Δ Sales ${salesSign}${fmtMoney(Math.abs(salesDelta))}`;
 
   return {
     headline,
     editedProducts,
     addedProducts,
+    removedProducts,
     addedAddOns,
     baseCost: baseCalc.totalCost,
     revisedCost: revCalc.totalCost,
+    baseSales: baseCalc.totalSales,
+    revisedSales: revCalc.totalSales,
     costDelta,
-    salesPreviewDelta,
+    salesDelta,
+    salesPreviewDelta: salesDelta,
     notes: String(notes || "").trim()
   };
 }
@@ -358,6 +422,7 @@ function buildOriginalSubmissionHistoryEntry(baseline, session) {
       baseCost: calc.totalCost,
       revisedCost: calc.totalCost,
       costDelta: 0,
+      salesDelta: 0,
       salesPreviewDelta: 0,
       notes: ""
     },
@@ -369,7 +434,9 @@ async function saveLastRevisionDraft(session, baselineSession, draftSession, not
   const savedAt = new Date().toISOString();
   const packageId = getRevisePackageToken(session) || getRevisePackageToken(baselineSession) || draftMeta.packageId || "";
   const lockedBaseline = ensureOriginalBaselineLocal(session, baselineSession) || baselineSession;
-  const summary = buildRevisionDiffSummary(lockedBaseline, draftSession.products, notes);
+  const summary = buildRevisionDiffSummary(lockedBaseline, draftSession.products, notes, {
+    revisedMarginPercent: draftSession.marginPercent
+  });
   const inclusionsExclusions = dedupeInclusionsExclusions(draftSession.inclusionsExclusions || []);
   const record = {
     draftId: draftMeta.draftId || `draft-${session.reviewId}`,
@@ -512,9 +579,11 @@ async function postRevisionSubmission(session, baselineSession, revisedProducts,
   const packageId = getRevisePackageToken(session) || getRevisePackageToken(baselineSession) || "";
   // Lock the original estimator package once per packageId so revisions never overwrite it.
   const lockedBaseline = ensureOriginalBaselineLocal(session, baselineSession) || baselineSession;
-  const revisionSummary = buildRevisionDiffSummary(lockedBaseline, revisedProducts, revisionNotes);
-  const clonedProducts = cloneReviseSession({ ...session, products: revisedProducts }).products;
   const marginPct = session.marginPercent ?? lockedBaseline?.marginPercent ?? 18;
+  const revisionSummary = buildRevisionDiffSummary(lockedBaseline, revisedProducts, revisionNotes, {
+    revisedMarginPercent: marginPct
+  });
+  const clonedProducts = cloneReviseSession({ ...session, products: revisedProducts }).products;
   const calc = computeTotals({ ...session, products: clonedProducts }, marginPct);
   const summaryById = new Map((calc.productSummaries || []).map(ps => [ps.productId, ps]));
   const enrichedProducts = clonedProducts.map(p => {
