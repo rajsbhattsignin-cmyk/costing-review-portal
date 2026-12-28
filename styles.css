@@ -290,7 +290,7 @@ html, body {
   border-color: #4a4e59;
 }
 
-/* Revision History Timeline (calm rails, minimal chips) */
+/* Revision History Timeline (non-interactive rows, no row hover feedback) */
 .history-inspect-bar {
   display: flex;
   align-items: center;
@@ -313,30 +313,16 @@ html, body {
   border-top: 1px solid var(--border-subtle);
   border-left: 3px solid transparent;
   flex-wrap: wrap;
-  transition: background 0.14s, border-color 0.14s;
-}
-
-.history-row:hover {
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.history-row--active {
-  background: rgba(124, 232, 213, 0.07);
-  border-left-color: var(--teal);
-}
-
-.history-row--preview {
-  background: rgba(86, 156, 214, 0.14);
-  border-left-color: var(--blue-soft);
+  cursor: default;
 }
 
 .history-row--draft {
-  background: rgba(245, 158, 11, 0.08);
-  border-left-color: var(--waste-amber);
+  background: rgba(245, 158, 11, 0.05);
+  border-left-color: rgba(245, 158, 11, 0.45);
 }
 
 .history-row--baseline {
-  opacity: 0.88;
+  opacity: 0.92;
 }
 
 /* Standalone Margin & Totals Strip — uniformly compact + lighter accent surface */
