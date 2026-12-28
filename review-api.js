@@ -368,3 +368,150 @@ function computeTotals(session, marginPct) {
     productSummaries
   };
 }
+
+function pruneReviseDraftKeysForReview(reviewId, keepPackageId = "") {
+  try {
+    const prefixDraft = getReviseDraftStorageKey(reviewId, "");
+    const keepDraft = keepPackageId ? getReviseDraftStorageKey(reviewId, keepPackageId) : "";
+    const keysToRemove = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      if (k.startsWith(prefixDraft) && k !== keepDraft) keysToRemove.push(k);
+    }
+    keysToRemove.forEach(k => localStorage.removeItem(k));
+  } catch {}
+}
+
+function ensureOriginalBaselineLocal(session, fallbackSession = null) {
+  const reviewId = String(session?.reviewId || fallbackSession?.reviewId || "").trim();
+  if (!reviewId) return null;
+  const packageId = getRevisePackageToken(session) || getRevisePackageToken(fallbackSession) || "";
+  const key = getReviseBaselineStorageKey(reviewId, packageId);
+  const existing = readLocalJson(key, null);
+  if (existing && hasMeaningfulProducts(existing.products)) {
+    return existing;
+  }
+  const snapshot = createImmutableBaselineSnapshot(session, fallbackSession);
+  if (hasMeaningfulProducts(snapshot.products)) {
+    writeLocalJson(key, snapshot);
+  }
+  return snapshot;
+}
+
+function clearLastSavedRevisionDraftLocal(reviewId, packageId = "") {
+  try {
+    if (packageId) {
+      localStorage.removeItem(getReviseDraftStorageKey(reviewId, packageId));
+    } else {
+      pruneReviseDraftKeysForReview(reviewId, "");
+      localStorage.removeItem(getReviseDraftStorageKey(reviewId, ""));
+    }
+  } catch {}
+}
+
+async function fetchRevisionHistory(reviewId, packageId = "") {
+  const localHistory = packageId ? loadRevisionHistoryLocal(reviewId, packageId) : [];
+  const localLastDraft = packageId ? loadLastSavedRevisionDraft(reviewId, packageId) : null;
+  let localBaseline = packageId ? loadOriginalBaselineLocal(reviewId, packageId) : null;
+
+  try {
+    const qs = new URLSearchParams({ reviewId });
+    if (packageId) qs.set("packageId", packageId);
+    const res = await fetch(`${RELAY_BASE_URL}/api/review/revisions?${qs.toString()}`, {
+      headers: typeof authHeaders === "function" ? authHeaders() : {}
+    });
+    if (res.status === 401 && typeof handleAuthFailure === "function") {
+      handleAuthFailure(401);
+      const latestLocal = localHistory.find(e => !e?.isOriginalSubmission) || null;
+      return {
+        entries: localHistory,
+        lastDraft: localLastDraft,
+        originalSubmission: localBaseline,
+        baseline: localBaseline,
+        latestRevisionId: latestLocal?.revisionId || ""
+      };
+    }
+    if (res.ok) {
+      const data = await res.json();
+      const serverPkgId = String(data?.packageId || packageId || "").trim();
+      if (serverPkgId) {
+        pruneReviseDraftKeysForReview(reviewId, serverPkgId);
+        if (!localBaseline) {
+          localBaseline = loadOriginalBaselineLocal(reviewId, serverPkgId);
+        }
+      }
+      if (data?.baselineProducts && Array.isArray(data.baselineProducts) && hasMeaningfulProducts(data.baselineProducts)) {
+        const serverBaseline = createImmutableBaselineSnapshot({
+          reviewId,
+          packageId: serverPkgId,
+          projectId: data.projectId || reviewId,
+          projectName: data.projectName || "",
+          baselineProducts: data.baselineProducts,
+          baselineMarginPercent: data.baselineMarginPercent,
+          baselineInclusionsExclusions: data.baselineInclusionsExclusions,
+          baselineSentAt: data.baselineSentAt
+        });
+        if (serverPkgId && (!localBaseline || !hasMeaningfulProducts(localBaseline.products))) {
+          writeLocalJson(getReviseBaselineStorageKey(reviewId, serverPkgId), serverBaseline);
+        }
+        if (!localBaseline || !hasMeaningfulProducts(localBaseline.products)) {
+          localBaseline = serverBaseline;
+        }
+      }
+
+      const serverEntries = (Array.isArray(data?.entries) ? data.entries : []).filter(e =>
+        e && (!serverPkgId || !e.packageId || e.packageId === serverPkgId)
+      );
+      const filteredLocalHistory = (
+        packageId
+          ? localHistory
+          : (serverPkgId ? loadRevisionHistoryLocal(reviewId, serverPkgId) : [])
+      ).filter(e => e && (!serverPkgId || !e.packageId || e.packageId === serverPkgId));
+      const mergedMap = new Map();
+      [...serverEntries, ...filteredLocalHistory].forEach(entry => {
+        if (entry && entry.revisionId) mergedMap.set(entry.revisionId, entry);
+      });
+      const merged = Array.from(mergedMap.values()).sort(
+        (a, b) => new Date(b.submittedAt || 0) - new Date(a.submittedAt || 0)
+      );
+      if (serverPkgId) {
+        writeLocalJson(getReviseHistoryStorageKey(reviewId, serverPkgId), merged);
+      }
+      const fallbackLocalDraft = localLastDraft || (serverPkgId ? loadLastSavedRevisionDraft(reviewId, serverPkgId) : null);
+      const serverDraft = data?.lastDraft && (!serverPkgId || !data.lastDraft.packageId || data.lastDraft.packageId === serverPkgId)
+        ? data.lastDraft
+        : null;
+      const lastDraft = serverDraft || fallbackLocalDraft;
+      if (serverDraft && serverPkgId) {
+        writeLocalJson(getReviseDraftStorageKey(reviewId, serverPkgId), serverDraft);
+      }
+      const originalEntry = buildOriginalSubmissionHistoryEntry(localBaseline, { reviewId, packageId: serverPkgId });
+      const entriesWithOriginal = originalEntry && !merged.some(e => e.isOriginalSubmission)
+        ? [...merged, originalEntry]
+        : merged;
+      const latestSubmitted = entriesWithOriginal.find(e => !e?.isOriginalSubmission) || null;
+      const latestRevisionId = String(data?.latestRevisionId || latestSubmitted?.revisionId || "").trim();
+      return {
+        entries: entriesWithOriginal,
+        lastDraft,
+        originalSubmission: localBaseline,
+        baseline: localBaseline,
+        latestRevisionId
+      };
+    }
+  } catch {}
+
+  const originalEntry = buildOriginalSubmissionHistoryEntry(localBaseline, { reviewId, packageId });
+  const entriesWithOriginal = originalEntry && !localHistory.some(e => e.isOriginalSubmission)
+    ? [...localHistory, originalEntry]
+    : localHistory;
+  const latestSubmitted = entriesWithOriginal.find(e => !e?.isOriginalSubmission) || null;
+  return {
+    entries: entriesWithOriginal,
+    lastDraft: localLastDraft,
+    originalSubmission: localBaseline,
+    baseline: localBaseline,
+    latestRevisionId: latestSubmitted?.revisionId || ""
+  };
+}
