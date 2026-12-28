@@ -25,6 +25,23 @@ function freezeImmutableSnapshot(obj) {
   return obj;
 }
 
+function hasMeaningfulReviseProducts(products) {
+  if (!Array.isArray(products) || products.length === 0) return false;
+  return products.some(p =>
+    (Number(p?.netArea) || 0) > 0 ||
+    (Number(p?.takeoffQty) || 0) > 0 ||
+    (Number(p?.orderQty) || 0) > 0 ||
+    (Number(p?.supplyUnitCostRate) || 0) > 0 ||
+    (Number(p?.parentCost) || 0) > 0 ||
+    (Array.isArray(p?.addOns) && p.addOns.some(a =>
+      (Number(a?.qty) || 0) > 0 ||
+      (Number(a?.unitCostRate) || 0) > 0 ||
+      (Number(a?.ruleValue) || 0) > 0 ||
+      (Number(a?.cost) || 0) > 0
+    ))
+  );
+}
+
 function buildReviseEntryContentKey(entry) {
   if (!entry || typeof entry !== "object") return "";
   const s = entry.summary || {};
@@ -78,29 +95,28 @@ function resolveImmutableBaselineSession(session, historyData = null) {
     : null;
   const entries = Array.isArray(historyData?.entries) ? historyData.entries : [];
   const historyOriginal = entries.find(
-    e => e && (e.isOriginalSubmission || Number(e.revisionNumber) === 0) && Array.isArray(e.products) && e.products.length > 0
+    e => e && (e.isOriginalSubmission || Number(e.revisionNumber) === 0) && hasMeaningfulReviseProducts(e.products)
   );
 
-  const serverBaseline = historyData?.baseline && typeof historyData.baseline === "object"
-    ? {
-        ...session,
-        projectName: historyData.baseline.projectName || session?.projectName || "",
-        packageId: historyData.baseline.packageId || session?.packageId || "",
-        products: Array.isArray(historyData.baseline.products) ? historyData.baseline.products : (session?.baselineProducts || session?.products || []),
-        marginPercent: historyData.baseline.marginPercent ?? session?.baselineMarginPercent ?? session?.marginPercent ?? 18,
-        inclusionsExclusions: Array.isArray(historyData.baseline.inclusionsExclusions)
-          ? historyData.baseline.inclusionsExclusions
-          : (session?.baselineInclusionsExclusions ?? session?.inclusionsExclusions ?? []),
-        sentAt: historyData.baseline.sentAt || session?.baselineSentAt || session?.sentAt || ""
-      }
-    : null;
+  const serverBaseline =
+    historyData?.baseline &&
+    typeof historyData.baseline === "object" &&
+    hasMeaningfulReviseProducts(historyData.baseline.products)
+      ? {
+          ...session,
+          projectName: historyData.baseline.projectName || session?.projectName || "",
+          packageId: historyData.baseline.packageId || session?.packageId || "",
+          products: historyData.baseline.products,
+          marginPercent: historyData.baseline.marginPercent ?? session?.baselineMarginPercent ?? session?.marginPercent ?? 18,
+          inclusionsExclusions: Array.isArray(historyData.baseline.inclusionsExclusions)
+            ? historyData.baseline.inclusionsExclusions
+            : (session?.baselineInclusionsExclusions ?? session?.inclusionsExclusions ?? []),
+          sentAt: historyData.baseline.sentAt || session?.baselineSentAt || session?.sentAt || ""
+        }
+      : null;
 
-  const candidate =
-    serverBaseline ||
-    historyOriginal ||
-    historyData?.originalSubmission ||
-    localBase ||
-    (Array.isArray(session?.baselineProducts) && session.baselineProducts.length > 0
+  const explicitBaseline =
+    Array.isArray(session?.baselineProducts) && hasMeaningfulReviseProducts(session.baselineProducts)
       ? {
           ...session,
           products: session.baselineProducts,
@@ -108,7 +124,21 @@ function resolveImmutableBaselineSession(session, historyData = null) {
           inclusionsExclusions: session.baselineInclusionsExclusions ?? session.inclusionsExclusions ?? [],
           sentAt: session.baselineSentAt || session.sentAt || ""
         }
-      : session);
+      : null;
+
+  const localMeaningful = localBase && hasMeaningfulReviseProducts(localBase.products) ? localBase : null;
+  const origMeaningful =
+    historyData?.originalSubmission && hasMeaningfulReviseProducts(historyData.originalSubmission.products)
+      ? historyData.originalSubmission
+      : null;
+
+  const candidate =
+    serverBaseline ||
+    historyOriginal ||
+    origMeaningful ||
+    localMeaningful ||
+    explicitBaseline ||
+    session;
 
   return freezeImmutableSnapshot(cloneReviseSession(candidate || { products: [] }));
 }
@@ -481,8 +511,8 @@ function openConfirmRevisionModal(payload) {
         <div class="kpi-box"><div class="kpi-label">Edited Items</div><div class="kpi-val">${diff.editedProducts}</div></div>
         <div class="kpi-box"><div class="kpi-label">New Items</div><div class="kpi-val" style="color:var(--teal);">+${diff.addedProducts}</div></div>
         <div class="kpi-box"><div class="kpi-label">New Add-Ons</div><div class="kpi-val" style="color:var(--blue-soft);">+${diff.addedAddOns}</div></div>
-        <div class="kpi-box"><div class="kpi-label">Δ Cost</div><div class="kpi-val" style="color:var(--gold);">${diff.costDelta >= 0 ? "+" : "-"}${fmtMoney(Math.abs(diff.costDelta))}</div></div>
-        <div class="kpi-box"><div class="kpi-label">Δ Sales</div><div class="kpi-val" style="color:var(--teal);">${salesDelta >= 0 ? "+" : "-"}${fmtMoney(Math.abs(salesDelta))}</div></div>
+        <div class="kpi-box"><div class="kpi-label">Δ Cost</div><div class="kpi-val">${diff.costDelta >= 0 ? "+" : "-"}${fmtMoney(Math.abs(diff.costDelta))}</div></div>
+        <div class="kpi-box"><div class="kpi-label">Δ Sales</div><div class="kpi-val" style="color:var(--gold);">${salesDelta >= 0 ? "+" : "-"}${fmtMoney(Math.abs(salesDelta))}</div></div>
       </div>
 
       <div style="margin-top:10px; border-top:1px solid var(--border-subtle); padding-top:8px;">
@@ -963,8 +993,8 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
         <div class="kpi-box"><div class="kpi-label">Edited Items</div><div class="kpi-val">${diff.editedProducts}</div></div>
         <div class="kpi-box"><div class="kpi-label">New Items</div><div class="kpi-val" style="color:var(--teal);">+${diff.addedProducts}</div></div>
         <div class="kpi-box"><div class="kpi-label">New Add-Ons</div><div class="kpi-val" style="color:var(--blue-soft);">+${diff.addedAddOns}</div></div>
-        <div class="kpi-box"><div class="kpi-label">Δ Cost</div><div class="kpi-val" style="color:var(--gold);">${costDelta >= 0 ? "+" : "-"}${fmtMoney(Math.abs(costDelta))}</div></div>
-        <div class="kpi-box"><div class="kpi-label">Δ Sales</div><div class="kpi-val" style="color:var(--teal);">${salesDelta >= 0 ? "+" : "-"}${fmtMoney(Math.abs(salesDelta))}</div></div>
+        <div class="kpi-box"><div class="kpi-label">Δ Cost</div><div class="kpi-val">${costDelta >= 0 ? "+" : "-"}${fmtMoney(Math.abs(costDelta))}</div></div>
+        <div class="kpi-box"><div class="kpi-label">Δ Sales</div><div class="kpi-val" style="color:var(--gold);">${salesDelta >= 0 ? "+" : "-"}${fmtMoney(Math.abs(salesDelta))}</div></div>
       </div>
     </div>
   `;

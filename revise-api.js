@@ -51,7 +51,8 @@ function cloneReviseSession(session) {
     const moqBoxMultiple = Number(p.moqBoxMultiple) || 0;
     const supplyUnitCostRate = Number(p.supplyUnitCostRate) || 0;
     const isNew = Boolean(p.isNew);
-    const takeoffQty = isNew
+    const hasExplicitTakeoff = p.takeoffQty !== undefined && p.takeoffQty !== null && p.takeoffQty !== "";
+    const takeoffQty = isNew || hasExplicitTakeoff
       ? (Number(p.takeoffQty) || 0)
       : reviseRound4(netArea * (1 + wasteRatio));
     const orderQty = computeOrderQty(takeoffQty, moqBoxMultiple);
@@ -104,19 +105,38 @@ function cloneReviseSession(session) {
   };
 }
 
+function hasMeaningfulProducts(products) {
+  if (!Array.isArray(products) || products.length === 0) return false;
+  return products.some(p =>
+    (Number(p?.netArea) || 0) > 0 ||
+    (Number(p?.takeoffQty) || 0) > 0 ||
+    (Number(p?.orderQty) || 0) > 0 ||
+    (Number(p?.supplyUnitCostRate) || 0) > 0 ||
+    (Number(p?.parentCost) || 0) > 0 ||
+    (Array.isArray(p?.addOns) && p.addOns.some(a =>
+      (Number(a?.qty) || 0) > 0 ||
+      (Number(a?.unitCostRate) || 0) > 0 ||
+      (Number(a?.ruleValue) || 0) > 0 ||
+      (Number(a?.cost) || 0) > 0
+    ))
+  );
+}
+
 function createImmutableBaselineSnapshot(session, fallbackSession = null) {
+  const hasExplicitBaseline = Array.isArray(session?.baselineProducts) && session.baselineProducts.length > 0;
+  const fallbackHasProducts = Array.isArray(fallbackSession?.products) && fallbackSession.products.length > 0;
+
   const source =
-    (Array.isArray(session?.baselineProducts) && session.baselineProducts.length
+    (hasExplicitBaseline && (hasMeaningfulProducts(session.baselineProducts) || !hasMeaningfulProducts(session?.products)))
       ? {
           ...session,
           products: session.baselineProducts,
           marginPercent: session.baselineMarginPercent ?? session.marginPercent ?? 18,
           inclusionsExclusions: session.baselineInclusionsExclusions ?? session.inclusionsExclusions ?? []
         }
-      : null) ||
-    (Array.isArray(fallbackSession?.products) && fallbackSession.products.length
-      ? fallbackSession
-      : session);
+      : (fallbackHasProducts
+          ? fallbackSession
+          : session);
 
   const cloned = cloneReviseSession(source || { products: [] });
   return {
@@ -373,11 +393,13 @@ function ensureOriginalBaselineLocal(session, fallbackSession = null) {
   const packageId = getRevisePackageToken(session) || getRevisePackageToken(fallbackSession) || "";
   const key = getReviseBaselineStorageKey(reviewId, packageId);
   const existing = readLocalJson(key, null);
-  if (existing && Array.isArray(existing.products) && existing.products.length) {
+  if (existing && hasMeaningfulProducts(existing.products)) {
     return existing;
   }
   const snapshot = createImmutableBaselineSnapshot(session, fallbackSession);
-  writeLocalJson(key, snapshot);
+  if (hasMeaningfulProducts(snapshot.products)) {
+    writeLocalJson(key, snapshot);
+  }
   return snapshot;
 }
 
@@ -546,7 +568,7 @@ async function fetchRevisionHistory(reviewId, packageId = "") {
           localBaseline = loadOriginalBaselineLocal(reviewId, serverPkgId);
         }
       }
-      if (data?.baselineProducts && Array.isArray(data.baselineProducts) && data.baselineProducts.length) {
+      if (data?.baselineProducts && Array.isArray(data.baselineProducts) && hasMeaningfulProducts(data.baselineProducts)) {
         const serverBaseline = createImmutableBaselineSnapshot({
           reviewId,
           packageId: serverPkgId,
