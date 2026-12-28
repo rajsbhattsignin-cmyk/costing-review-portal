@@ -14,6 +14,16 @@ let reviseLoadedRevisionId = "";
 let reviseDraftNoticeDismissed = false;
 let reviseSubmitInFlight = false;
 
+// Explicit selection state: rows are never clickable toggles and selection can never be cleared.
+// mode: "view" (read-only snapshot) | "edit" (draft/revision editing)
+// targetKind: "received" | "draft" | "revised" | "approved"
+// targetId: revisionId or draftId or ""
+let reviseSelectionState = {
+  mode: "edit",
+  targetKind: "received",
+  targetId: ""
+};
+
 const REVISE_DEDUPE_WINDOW_MS = 10000;
 
 function freezeImmutableSnapshot(obj) {
@@ -150,6 +160,187 @@ function isReviewRouteMode() {
 
 function isMarginLocked(isPreview) {
   return Boolean(isPreview || isReviewRouteMode());
+}
+
+function normalizeReviseTargetKind(kind) {
+  const k = String(kind || "").trim().toLowerCase();
+  if (k === "draft") return "draft";
+  if (k === "approved") return "approved";
+  if (k === "revised") return "revised";
+  return "received";
+}
+
+function buildReviseSnapshotFromTarget(kind, revisionId = "") {
+  const normalizedKind = normalizeReviseTargetKind(kind);
+  const revId = String(revisionId || "").trim();
+
+  if (normalizedKind === "received") {
+    if (!reviseBaseline) return null;
+    return {
+      source: "ORIGINAL (IMMUTABLE)",
+      kind: "received",
+      revisionId: "",
+      timestamp: reviseBaseline.sentAt || "",
+      marginPercent: reviseBaseline.marginPercent ?? 18,
+      notes: "Original estimator package as received (immutable).",
+      incExcNote: "",
+      inclusionsExclusions: normalizeIncExcItems(reviseBaseline.inclusionsExclusions),
+      products: cloneReviseSession(reviseBaseline).products
+    };
+  }
+
+  if (normalizedKind === "draft") {
+    if (!reviseLastSavedDraft) return null;
+    return {
+      source: "DRAFT (UNSENT)",
+      kind: "draft",
+      revisionId: reviseLastSavedDraft.draftId || "",
+      timestamp: reviseLastSavedDraft.savedAt,
+      marginPercent: reviseLastSavedDraft.marginPercent ?? reviseDraftSession?.marginPercent ?? 18,
+      notes: reviseLastSavedDraft.notes || "",
+      incExcNote: reviseLastSavedDraft.incExcNote || "",
+      inclusionsExclusions: normalizeIncExcItems(reviseLastSavedDraft.inclusionsExclusions),
+      products: cloneReviseSession({
+        ...(reviseDraftSession || reviseBaseline || {}),
+        products: reviseLastSavedDraft.products || []
+      }).products
+    };
+  }
+
+  const entry =
+    reviseHistoryEntries.find(x => String(x?.revisionId || "") === revId) ||
+    reviseHistoryEntries.find(x =>
+      typeof isOriginalSubmissionEntry === "function" ? !isOriginalSubmissionEntry(x) : true
+    ) ||
+    null;
+  if (!entry) return null;
+
+  return {
+    source: `REVISED & SUBMITTED (${entry.revisionId})`,
+    kind: typeof isApprovedRevisionEntry === "function"
+      ? (isApprovedRevisionEntry(entry) ? "approved" : "revised")
+      : (isApprovedHistoryEntry(entry) ? "approved" : "revised"),
+    revisionId: entry.revisionId,
+    timestamp: entry.submittedAt,
+    marginPercent: entry.marginPercent ?? reviseDraftSession?.marginPercent ?? 18,
+    notes: entry.notes || "",
+    incExcNote: "",
+    inclusionsExclusions: normalizeIncExcItems(entry.inclusionsExclusions),
+    products: cloneReviseSession({
+      ...(reviseDraftSession || reviseBaseline || {}),
+      products: entry.products || []
+    }).products
+  };
+}
+
+function selectReviseTargetView(kind, revisionId = "") {
+  const normalizedKind = normalizeReviseTargetKind(kind);
+  const revId = normalizedKind === "received" ? "" : String(revisionId || "").trim();
+
+  // Always-on selection: clicking View on the already-active viewing target stays selected.
+  if (
+    reviseSelectionState.mode === "view" &&
+    normalizeReviseTargetKind(reviseSelectionState.targetKind) === normalizedKind &&
+    String(reviseSelectionState.targetId || "") === revId &&
+    revisePreviewSnapshot
+  ) {
+    return;
+  }
+
+  const snapshot = buildReviseSnapshotFromTarget(normalizedKind, revId);
+  if (!snapshot) {
+    showToast("Snapshot not available.", true);
+    return;
+  }
+
+  reviseSelectionState = {
+    mode: "view",
+    targetKind: snapshot.kind,
+    targetId: snapshot.revisionId || ""
+  };
+  revisePreviewSnapshot = snapshot;
+  reviseActiveEditKey = null;
+  reviseSectionNotesOpen = false;
+  paintReviseView(false);
+}
+
+function selectReviseTargetEdit(kind, revisionId = "") {
+  const normalizedKind = normalizeReviseTargetKind(kind);
+  const revId = normalizedKind === "received" ? "" : String(revisionId || "").trim();
+
+  // Always-on selection: if already in edit mode for this exact target, keep editing.
+  if (
+    !revisePreviewSnapshot &&
+    reviseSelectionState.mode === "edit" &&
+    normalizeReviseTargetKind(reviseSelectionState.targetKind) === normalizedKind &&
+    String(reviseSelectionState.targetId || "") === revId
+  ) {
+    return;
+  }
+
+  if (normalizedKind === "received") {
+    if (!reviseBaseline) return;
+    reviseDraftSession = cloneReviseSession(reviseBaseline);
+    reviseLoadedSourceKind = "received";
+    reviseLoadedRevisionId = "";
+  } else if (normalizedKind === "draft") {
+    if (!reviseLastSavedDraft || !reviseDraftSession) return;
+    reviseDraftSession.marginPercent = reviseLastSavedDraft.marginPercent ?? reviseDraftSession.marginPercent;
+    reviseDraftSession.inclusionsExclusions = normalizeIncExcItems(reviseLastSavedDraft.inclusionsExclusions);
+    reviseDraftSession.products = cloneReviseSession({
+      ...reviseDraftSession,
+      products: reviseLastSavedDraft.products || []
+    }).products;
+    const splitNotes = splitIncExcNotesFromText(reviseLastSavedDraft.notes || "");
+    const notesEl = document.getElementById("reviseNotesInput");
+    if (notesEl) notesEl.value = splitNotes.baseNotes;
+    if (reviseLastSavedDraft.incExcNote || splitNotes.incExcNote) {
+      reviseSectionNotesText = reviseLastSavedDraft.incExcNote || splitNotes.incExcNote;
+      reviseSectionNotesOpen = true;
+    }
+    reviseLoadedSourceKind = "draft";
+    reviseLoadedRevisionId = reviseLastSavedDraft.draftId || "";
+  } else {
+    const entry = reviseHistoryEntries.find(x => String(x?.revisionId || "") === revId);
+    if (!entry || !reviseDraftSession) return;
+    reviseDraftSession.marginPercent = entry.marginPercent ?? reviseDraftSession.marginPercent;
+    reviseDraftSession.inclusionsExclusions = normalizeIncExcItems(entry.inclusionsExclusions);
+    reviseDraftSession.products = cloneReviseSession({
+      ...reviseDraftSession,
+      products: entry.products || []
+    }).products;
+    const splitNotes = splitIncExcNotesFromText(entry.notes || "");
+    const notesEl = document.getElementById("reviseNotesInput");
+    if (notesEl) notesEl.value = splitNotes.baseNotes;
+    reviseLoadedSourceKind = isApprovedHistoryEntry(entry) ? "approved" : "revised";
+    reviseLoadedRevisionId = entry.revisionId || "";
+  }
+
+  reviseSelectionState = {
+    mode: "edit",
+    targetKind: normalizedKind,
+    targetId: revId
+  };
+  revisePreviewSnapshot = null;
+  reviseActiveEditKey = null;
+  paintReviseView(false);
+}
+
+function getReviseButtonStates() {
+  const activeKind = normalizeReviseTargetKind(reviseSelectionState.targetKind);
+  const activeId = String(reviseSelectionState.targetId || "");
+  const isViewing = Boolean(revisePreviewSnapshot) || reviseSelectionState.mode === "view";
+  const isEditing = !isViewing && reviseSelectionState.mode === "edit";
+
+  return {
+    activeKind,
+    activeId,
+    isViewing,
+    isEditing,
+    viewLabel: isViewing ? "Viewing" : "View",
+    editLabel: isEditing ? "Editing" : "Edit",
+    footerLabel: isEditing ? "Editing" : "Edit"
+  };
 }
 
 function openReviseView() {
@@ -590,6 +781,11 @@ async function confirmAndSubmitRevision() {
     );
     reviseLoadedSourceKind = latestSubmitted && isApprovedHistoryEntry(latestSubmitted) ? "approved" : "revised";
     reviseLoadedRevisionId = latestSubmitted?.revisionId || "";
+    reviseSelectionState = {
+      mode: "edit",
+      targetKind: reviseLoadedSourceKind,
+      targetId: reviseLoadedRevisionId
+    };
 
     showToast("Revision sent to app notification panel!");
     location.hash = `#/review/${encodeURIComponent(session.reviewId)}`;
@@ -663,6 +859,7 @@ async function discardReviseAndReturnToReview() {
   reviseDraftSession = reviseBaseline ? cloneReviseSession(reviseBaseline) : null;
   reviseActiveEditKey = null;
   revisePreviewSnapshot = null;
+  reviseSelectionState = { mode: "edit", targetKind: "received", targetId: "" };
   location.hash = `#/review/${encodeURIComponent(activeSession.reviewId)}`;
 }
 
@@ -761,105 +958,40 @@ function revertReviseDraftToBaseline() {
   reviseActiveEditKey = null;
   reviseLoadedSourceKind = "received";
   reviseLoadedRevisionId = "";
+  reviseSelectionState = { mode: "edit", targetKind: "received", targetId: "" };
   showToast("Reverted draft back to original quote.");
   paintReviseView(false);
 }
 
 function openLastRevisionPreview() {
-  if (!reviseLastSavedDraft) {
-    showToast("No saved revision draft yet.", true);
-    return;
-  }
-  revisePreviewSnapshot = {
-    source: "DRAFT (UNSENT)",
-    kind: "draft",
-    revisionId: reviseLastSavedDraft.draftId || "",
-    timestamp: reviseLastSavedDraft.savedAt,
-    marginPercent: reviseLastSavedDraft.marginPercent ?? reviseDraftSession.marginPercent,
-    notes: reviseLastSavedDraft.notes || "",
-    incExcNote: reviseLastSavedDraft.incExcNote || "",
-    inclusionsExclusions: normalizeIncExcItems(reviseLastSavedDraft.inclusionsExclusions),
-    products: cloneReviseSession({
-      ...reviseDraftSession,
-      products: reviseLastSavedDraft.products || []
-    }).products
-  };
-  reviseActiveEditKey = null;
-  reviseSectionNotesOpen = false;
-  paintReviseView(false);
+  selectReviseTargetView("draft", reviseLastSavedDraft?.draftId || "");
 }
 
 function openHistoryRevisionPreview(revisionId) {
   const entry = reviseHistoryEntries.find(x => x.revisionId === revisionId);
-  if (!entry) return;
-  revisePreviewSnapshot = {
-    source: `REVISED & SUBMITTED (${entry.revisionId})`,
-    kind: isApprovedHistoryEntry(entry) ? "approved" : "revised",
-    revisionId: entry.revisionId,
-    timestamp: entry.submittedAt,
-    marginPercent: entry.marginPercent ?? reviseDraftSession.marginPercent,
-    notes: entry.notes || "",
-    incExcNote: "",
-    inclusionsExclusions: normalizeIncExcItems(entry.inclusionsExclusions),
-    products: cloneReviseSession({
-      ...reviseDraftSession,
-      products: entry.products || []
-    }).products
-  };
-  reviseActiveEditKey = null;
-  reviseSectionNotesOpen = false;
-  paintReviseView(false);
+  const kind = entry && isApprovedHistoryEntry(entry) ? "approved" : "revised";
+  selectReviseTargetView(kind, revisionId);
 }
 
 function openReceivedBaselinePreview() {
-  if (!reviseBaseline) return;
-  revisePreviewSnapshot = {
-    source: "ORIGINAL (IMMUTABLE)",
-    kind: "received",
-    revisionId: "",
-    timestamp: reviseBaseline.sentAt || "",
-    marginPercent: reviseBaseline.marginPercent ?? 18,
-    notes: "Original estimator package as received (immutable).",
-    incExcNote: "",
-    inclusionsExclusions: normalizeIncExcItems(reviseBaseline.inclusionsExclusions),
-    products: cloneReviseSession(reviseBaseline).products
-  };
-  reviseActiveEditKey = null;
-  reviseSectionNotesOpen = false;
-  paintReviseView(false);
+  selectReviseTargetView("received", "");
 }
 
 function closeRevisionPreview() {
+  // Never leave selection empty; return to active edit target.
   revisePreviewSnapshot = null;
+  reviseSelectionState = {
+    mode: "edit",
+    targetKind: normalizeReviseTargetKind(reviseLoadedSourceKind),
+    targetId: String(reviseLoadedRevisionId || "")
+  };
   paintReviseView(false);
 }
 
 function loadPreviewIntoDraft() {
-  if (!revisePreviewSnapshot || !reviseDraftSession) return;
-  reviseDraftSession.marginPercent = revisePreviewSnapshot.marginPercent;
-  reviseDraftSession.inclusionsExclusions = normalizeIncExcItems(revisePreviewSnapshot.inclusionsExclusions);
-  reviseDraftSession.products = cloneReviseSession({
-    ...reviseDraftSession,
-    products: revisePreviewSnapshot.products || []
-  }).products;
-  const splitNotes = splitIncExcNotesFromText(revisePreviewSnapshot.notes || "");
-  const notesEl = document.getElementById("reviseNotesInput");
-  if (notesEl) notesEl.value = splitNotes.baseNotes;
-  const nextIncExcNote = revisePreviewSnapshot.incExcNote || splitNotes.incExcNote;
-  if (nextIncExcNote) {
-    reviseSectionNotesText = nextIncExcNote;
-    reviseSectionNotesOpen = true;
-  }
-  reviseLoadedSourceKind = revisePreviewSnapshot.kind === "draft"
-    ? (reviseLastSavedDraft?.baseSourceKind || "received")
-    : (revisePreviewSnapshot.kind || "revised");
-  reviseLoadedRevisionId = revisePreviewSnapshot.kind === "draft"
-    ? (reviseLastSavedDraft?.baseRevisionId || "")
-    : (revisePreviewSnapshot.revisionId || "");
-  revisePreviewSnapshot = null;
-  reviseActiveEditKey = null;
+  if (!revisePreviewSnapshot) return;
+  selectReviseTargetEdit(revisePreviewSnapshot.kind || "revised", revisePreviewSnapshot.revisionId || "");
   showToast("Loaded snapshot into editable draft.");
-  paintReviseView(false);
 }
 
 async function saveReviseDraftAction() {
@@ -907,6 +1039,12 @@ async function discardSavedDraftInRevise() {
     ? "approved"
     : (latestSubmitted ? "revised" : "received");
   reviseLoadedRevisionId = latestSubmitted?.revisionId || "";
+  revisePreviewSnapshot = null;
+  reviseSelectionState = {
+    mode: "edit",
+    targetKind: reviseLoadedSourceKind,
+    targetId: reviseLoadedRevisionId
+  };
   showToast("Draft discarded.");
   paintReviseView(false);
 }
@@ -927,6 +1065,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
   const marginLocked = isMarginLocked(isPreview);
   const canSaveRevision = !isPreview && !isReviewMode && hasSaveableRevisionChanges(diff, currentNotes);
   const isEditingCurrent = !isPreview && !isReviewMode && hasActiveReviseEdits(currentNotes);
+  const btnState = getReviseButtonStates();
 
   const selectedKind = isPreview ? (revisePreviewSnapshot.kind || "revised") : reviseLoadedSourceKind;
   const selectedRevisionId = isPreview ? (revisePreviewSnapshot.revisionId || "") : reviseLoadedRevisionId;
@@ -948,10 +1087,10 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
   const previewBannerHtml = isPreview ? `
     <div class="overview-card" style="border-color:rgba(130,154,196,0.45); background:#1d2432; text-align:center;">
       <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
-        <span class="overview-eyebrow" style="color:#b8c7e0;">Read-Only Preview — ${escapeHtml(revisePreviewSnapshot.source)} · ${escapeHtml(formatRevisionTimestamp(revisePreviewSnapshot.timestamp))}</span>
+        <span class="overview-eyebrow" style="color:#b8c7e0;">Viewing Snapshot — ${escapeHtml(revisePreviewSnapshot.source)} · ${escapeHtml(formatRevisionTimestamp(revisePreviewSnapshot.timestamp))}</span>
         <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center;">
-          ${revisePreviewSnapshot.kind === "draft" ? "" : `<button type="button" class="btn btn-revise" onclick="loadPreviewIntoDraft()">Copy to Draft</button>`}
-          <button type="button" class="btn btn-ghost" onclick="closeRevisionPreview()">Close Preview</button>
+          <button type="button" class="btn btn-revise" onclick="loadPreviewIntoDraft()">Edit</button>
+          <button type="button" class="btn btn-ghost" onclick="closeRevisionPreview()">Back to Editing</button>
         </div>
       </div>
       ${revisePreviewSnapshot.notes ? `<div class="sub" style="margin-top:6px;">Notes: ${escapeHtml(revisePreviewSnapshot.notes)}</div>` : ""}
@@ -976,7 +1115,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
   const reviseBannerHtml = `
     <div class="overview-card" style="border-color:var(--blue-soft);">
       <div class="overview-header-row">
-        <span class="overview-eyebrow">Revise Mode — Click Waste % or Rate to Edit (Qty Locked)</span>
+        <span class="overview-eyebrow">${isPreview ? "Viewing Mode (Read-Only)" : "Editing Mode — Click Waste % or Rate to Edit (Qty Locked)"}</span>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
           <button type="button" style="${historyBtnStyle}" onclick="toggleReviseHistory()" title="${reviseHistoryOpen ? "Hide Submit History" : "Submit History"}" aria-label="${reviseHistoryOpen ? "Hide Submit History" : "Submit History"}">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
@@ -1263,11 +1402,15 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
     </div>
   `;
 
-  const reviseFooterHtml = isPreview ? "" : `
+  const footerPrimaryButtonHtml = isPreview
+    ? `<button type="button" class="btn btn-revise" onclick="loadPreviewIntoDraft()">Edit</button>`
+    : `<button type="button" class="btn btn-revise" style="background:rgba(66,184,158,0.22); border-color:var(--teal); color:var(--teal);" onclick="submitReviseCosting()">${btnState.footerLabel} · Request Revision</button>`;
+
+  const reviseFooterHtml = `
     <div class="footer-bar">
       <div class="footer-inner">
         <button type="button" class="btn btn-ghost" onclick="openCancelReviseModal()">← Review</button>
-        <button type="button" class="btn btn-revise" onclick="submitReviseCosting()">✉ Request Revision</button>
+        ${footerPrimaryButtonHtml}
       </div>
     </div>
   `;
@@ -1451,6 +1594,12 @@ async function renderRevise(reviewId) {
       reviseLoadedSourceKind = isApprovedHistoryEntry(approvedSource) ? "approved" : "revised";
       reviseLoadedRevisionId = approvedSource.revisionId || "";
     }
+
+    reviseSelectionState = {
+      mode: "edit",
+      targetKind: normalizeReviseTargetKind(reviseLoadedSourceKind),
+      targetId: String(reviseLoadedRevisionId || "")
+    };
 
     const latestHistoryEntry = reviseHistoryEntries[0] || null;
     const rawCarriedNotes = shouldLoadDraft

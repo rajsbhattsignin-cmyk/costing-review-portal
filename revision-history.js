@@ -121,45 +121,59 @@ function formatHistoryTimestampSafe(iso) {
   return d.toLocaleString();
 }
 
-function buildInspectButtonHtml({ isPreviewingHere, onClickAttr, label = "Inspect" }) {
-  if (isPreviewingHere) {
-    return `<button type="button" class="btn btn-revise" onclick="${onClickAttr}">Viewing</button>`;
-  }
-  return `<button type="button" class="btn btn-ghost" onclick="${onClickAttr}">${escapeHtml(label)}</button>`;
+function normalizeHistoryTargetKind(kind) {
+  const k = String(kind || "").trim().toLowerCase();
+  if (k === "draft") return "draft";
+  if (k === "approved") return "approved";
+  if (k === "revised") return "revised";
+  return "received";
+}
+
+function buildFourStateRowActions({
+  kind,
+  targetId = "",
+  isViewingHere,
+  isEditingHere,
+  onViewClick,
+  onEditClick,
+  extraButtonsHtml = ""
+}) {
+  const viewLabel = isViewingHere ? "Viewing" : "View";
+  const editLabel = isEditingHere ? "Editing" : "Edit";
+
+  const viewStyle = isViewingHere
+    ? "background:rgba(122,162,247,0.22); border-color:var(--blue-soft); color:var(--blue-soft); font-weight:700;"
+    : "";
+  const editStyle = isEditingHere
+    ? "background:rgba(66,184,158,0.22); border-color:var(--teal); color:var(--teal); font-weight:700;"
+    : "";
+
+  return `
+    <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;" data-target-kind="${escapeHtml(kind)}" data-target-id="${escapeHtml(targetId)}">
+      <button type="button" class="btn btn-ghost" style="${viewStyle}" aria-pressed="${isViewingHere}" onclick="${onViewClick}">${viewLabel}</button>
+      <button type="button" class="btn btn-revise" style="${editStyle}" aria-pressed="${isEditingHere}" onclick="${onEditClick}">${editLabel}</button>
+      ${extraButtonsHtml}
+    </div>
+  `;
 }
 
 function resolveSelectedHistoryKey(state, submittedEntries, originalEntries, hasDraft, hasBaseline) {
   const hasPreview = Boolean(state.previewKind);
-  if (hasPreview) {
-    if (state.previewKind === "draft") return "draft";
-    if (state.previewKind === "received") return "baseline";
-    if (state.previewRevisionId) {
-      const match = submittedEntries.find(e => e.revisionId === state.previewRevisionId);
-      if (match) return `rev:${match.revisionId}`;
-    }
-    if (state.previewKind === "approved") {
-      const match = submittedEntries.find(e => isApprovedRevisionEntry(e));
-      if (match) return `rev:${match.revisionId}`;
-    }
-    return "preview:other";
-  }
+  const kind = hasPreview ? state.previewKind : (state.activeKind || "received");
+  const revId = hasPreview ? String(state.previewRevisionId || "").trim() : String(state.activeRevisionId || "").trim();
 
-  const activeKind = state.activeKind || "received";
-  const activeRevisionId = String(state.activeRevisionId || "").trim();
-
-  if (activeKind === "draft" && hasDraft) return "draft";
-  if (activeRevisionId) {
-    const match = submittedEntries.find(e => e.revisionId === activeRevisionId);
+  if (kind === "draft" && hasDraft) return "draft";
+  if (kind === "received" && hasBaseline) return "baseline";
+  if (revId) {
+    const match = submittedEntries.find(e => e.revisionId === revId);
     if (match) return `rev:${match.revisionId}`;
   }
-  if (activeKind === "approved") {
+  if (kind === "approved") {
     const match = submittedEntries.find(e => isApprovedRevisionEntry(e));
     if (match) return `rev:${match.revisionId}`;
   }
-  if (submittedEntries.length > 0) {
-    return `rev:${submittedEntries[0].revisionId}`;
-  }
   if (hasBaseline) return "baseline";
+  if (submittedEntries.length > 0) return `rev:${submittedEntries[0].revisionId}`;
   if (originalEntries.length > 0) return `orig:${originalEntries[0].revisionId || "0"}`;
   return "";
 }
@@ -204,60 +218,69 @@ function renderSharedRevisionHistoryCard(mode = "review") {
   );
   const latestSubmittedId = submittedEntries.length > 0 ? String(submittedEntries[0].revisionId || "").trim() : "";
 
-  const isInspectingLockedSnapshot = isRevise && hasPreview && st.previewKind !== "draft";
-  const inspectBarHtml = isInspectingLockedSnapshot
+  const isViewingLockedSnapshot = isRevise && hasPreview && st.previewKind !== "draft";
+  const inspectBarHtml = isViewingLockedSnapshot
     ? `
       <div class="history-inspect-bar">
-        <span class="sub" style="color:var(--blue-soft); font-weight:600;">Inspecting ${escapeHtml(describePreviewTarget(st, submittedEntries, baseline))}</span>
-        <button type="button" class="btn btn-revise" onclick="loadPreviewIntoDraft()">Copy to Draft</button>
+        <span class="sub" style="color:var(--blue-soft); font-weight:600;">Viewing ${escapeHtml(describePreviewTarget(st, submittedEntries, baseline))}</span>
+        <button type="button" class="btn btn-revise" onclick="loadPreviewIntoDraft()">Edit</button>
       </div>
     `
     : "";
 
-  // Draft row (amber rail, single Draft pill; no extra Discard button in revise mode)
+  // Draft row (non-clickable container; buttons only; never unselects)
   let draftRowHtml = "";
   if (draft) {
     const rowKey = "draft";
-    const isPreviewing = hasPreview && selectedKey === rowKey;
-    const rowClass = isPreviewing ? "history-row history-row--preview" : "history-row history-row--draft";
-    const inspectClick = isRevise
-      ? (isPreviewing ? "closeRevisionPreview()" : "openLastRevisionPreview()")
-      : "resumeDraftInRevise()";
+    const isSelected = selectedKey === rowKey;
+    const isViewingHere = hasPreview && isSelected;
+    const isEditingHere = !hasPreview && Boolean(st.isEditing) && isSelected;
+    const rowClass = isViewingHere
+      ? "history-row history-row--preview"
+      : (isEditingHere ? "history-row history-row--active" : "history-row history-row--draft");
 
-    const actionHtml = isRevise
-      ? buildInspectButtonHtml({
-          isPreviewingHere: isPreviewing,
-          onClickAttr: inspectClick,
-          label: "Resume"
-        })
-      : `
-        <div style="display:flex; gap:6px;">
-          <button type="button" class="btn btn-revise" onclick="resumeDraftInRevise()">Resume</button>
-          <button type="button" class="btn btn-reject" onclick="discardSavedDraftFromReview()">Discard</button>
-        </div>
-      `;
+    const onViewClick = isRevise
+      ? "selectReviseTargetView('draft', '')"
+      : "openReviewHistoryPreview('draft')";
+    const onEditClick = isRevise
+      ? "selectReviseTargetEdit('draft', '')"
+      : "resumeDraftInRevise()";
+    const extraButtonsHtml = isRevise
+      ? ""
+      : `<button type="button" class="btn btn-reject" onclick="discardSavedDraftFromReview()">Discard</button>`;
 
     draftRowHtml = `
-      <div class="${rowClass}" onclick="${inspectClick}" style="cursor:pointer;">
+      <div class="${rowClass}" style="cursor:default;">
         <div style="min-width:0;">
           <div class="item-title">Draft <span class="badge badge-draft">Unsent</span></div>
           <div class="item-sub">${escapeHtml(formatHistoryTimestampSafe(draft.savedAt))}${draft.notes ? ` · ${escapeHtml(draft.notes)}` : ""}</div>
         </div>
-        <div onclick="event.stopPropagation();">${actionHtml}</div>
+        <div>${buildFourStateRowActions({
+          kind: "draft",
+          targetId: String(draft.draftId || ""),
+          isViewingHere,
+          isEditingHere,
+          onViewClick,
+          onEditClick,
+          extraButtonsHtml
+        })}</div>
       </div>
     `;
   }
 
-  // Submitted revision rows (latest gets Active; older ones stay quiet)
+  // Submitted revision rows (non-clickable container; buttons only; never unselects)
   const historyRowsHtml = submittedEntries.length
     ? submittedEntries.map(entry => {
         const isApprovedEntry = isApprovedRevisionEntry(entry);
+        const entryKind = isApprovedEntry ? "approved" : "revised";
         const rowKey = `rev:${entry.revisionId}`;
-        const isPreviewing = hasPreview && selectedKey === rowKey;
+        const isSelected = selectedKey === rowKey;
+        const isViewingHere = hasPreview && isSelected;
+        const isEditingHere = !hasPreview && Boolean(st.isEditing) && isSelected;
         const isLatestSubmitted = Boolean(latestSubmittedId) && String(entry.revisionId || "").trim() === latestSubmittedId;
-        const isActive = !hasPreview && isLatestSubmitted;
+        const isActive = !hasPreview && (isSelected || isLatestSubmitted);
 
-        const rowClass = isPreviewing
+        const rowClass = isViewingHere
           ? "history-row history-row--preview"
           : (isActive ? "history-row history-row--active" : "history-row");
 
@@ -265,61 +288,72 @@ function renderSharedRevisionHistoryCard(mode = "review") {
           ? `<span class="badge ${isApprovedEntry ? "badge-approved" : "badge-revised"}">Active</span>`
           : (isApprovedEntry ? `<span class="badge badge-approved">Approved</span>` : "");
 
-        const inspectClick = isRevise
-          ? (isPreviewing ? "closeRevisionPreview()" : `openHistoryRevisionPreview('${escapeHtml(entry.revisionId)}')`)
-          : `openHistoryEntryInRevise('${escapeHtml(entry.revisionId)}')`;
-
-        const actionHtml = buildInspectButtonHtml({
-          isPreviewingHere: isPreviewing,
-          onClickAttr: inspectClick,
-          label: "Inspect"
-        });
+        const escapedId = escapeHtml(entry.revisionId);
+        const onViewClick = isRevise
+          ? `selectReviseTargetView('${entryKind}', '${escapedId}')`
+          : `openHistoryEntryInRevise('${escapedId}')`;
+        const onEditClick = isRevise
+          ? `selectReviseTargetEdit('${entryKind}', '${escapedId}')`
+          : `openHistoryEntryInRevise('${escapedId}')`;
 
         return `
-          <div class="${rowClass}" ${isActive ? 'aria-current="true"' : ""} onclick="${inspectClick}" style="cursor:pointer;">
+          <div class="${rowClass}" ${isActive ? 'aria-current="true"' : ""} style="cursor:default;">
             <div style="min-width:0;">
-              <div class="item-title">${escapeHtml(entry.revisionId || "Revision")} ${statusBadge}</div>
+              <div class="item-title">${escapedId || "Revision"} ${statusBadge}</div>
               <div class="item-sub">${escapeHtml(formatHistoryTimestampSafe(entry.submittedAt))}${entry.summary?.headline ? ` · ${escapeHtml(entry.summary.headline)}` : ""}${entry.notes ? ` · ${escapeHtml(entry.notes)}` : ""}</div>
             </div>
-            <div onclick="event.stopPropagation();">${actionHtml}</div>
+            <div>${buildFourStateRowActions({
+              kind: entryKind,
+              targetId: String(entry.revisionId || ""),
+              isViewingHere,
+              isEditingHere,
+              onViewClick,
+              onEditClick
+            })}</div>
           </div>
         `;
       }).join("")
     : `<div class="sub" style="padding:6px 2px;">No submitted revisions yet.</div>`;
 
-  // Immutable baseline row (only Active when no submitted revisions exist)
+  // Immutable baseline row (non-clickable container; buttons only; strictly isolated to baseline)
   let receivedRowHtml = "";
   if (baseline) {
     const rowKey = "baseline";
-    const isPreviewing = hasPreview && selectedKey === rowKey;
-    const isActive = !hasPreview && submittedEntries.length === 0;
-    const rowClass = isPreviewing
+    const isSelected = selectedKey === rowKey;
+    const isViewingHere = hasPreview && isSelected;
+    const isEditingHere = !hasPreview && Boolean(st.isEditing) && isSelected;
+    const isActive = !hasPreview && (isSelected || submittedEntries.length === 0);
+    const rowClass = isViewingHere
       ? "history-row history-row--preview"
       : (isActive ? "history-row history-row--active" : "history-row history-row--baseline");
 
-    const inspectClick = isRevise
-      ? (isPreviewing ? "closeRevisionPreview()" : "openReceivedBaselinePreview()")
+    const onViewClick = isRevise
+      ? "selectReviseTargetView('received', '')"
       : "openReviewHistoryPreview('received')";
-
-    const actionHtml = buildInspectButtonHtml({
-      isPreviewingHere: isPreviewing,
-      onClickAttr: inspectClick,
-      label: "Inspect"
-    });
+    const onEditClick = isRevise
+      ? "selectReviseTargetEdit('received', '')"
+      : "openReviewOpenReviseFromBaseline()";
 
     receivedRowHtml = `
-      <div class="${rowClass}" ${isActive ? 'aria-current="true"' : ""} onclick="${inspectClick}" style="cursor:pointer;">
+      <div class="${rowClass}" ${isActive ? 'aria-current="true"' : ""} style="cursor:default;">
         <div style="min-width:0;">
           <div class="item-title">🔒 Baseline ${isActive ? `<span class="badge badge-revised">Active</span>` : `<span class="badge badge-baseline">Locked</span>`}</div>
           <div class="item-sub">${escapeHtml(formatHistoryTimestampSafe(baseline.sentAt))} · ${(baseline.products || []).length} items · ${escapeHtml(baseline.marginPercent ?? 18)}% margin</div>
         </div>
-        <div onclick="event.stopPropagation();">${actionHtml}</div>
+        <div>${buildFourStateRowActions({
+          kind: "received",
+          targetId: "",
+          isViewingHere,
+          isEditingHere,
+          onViewClick,
+          onEditClick
+        })}</div>
       </div>
     `;
   }
 
   return `
-    <div class="overview-card">
+    <div class="overview-card" data-history-rows-locked="1">
       <div class="overview-header-row">
         <span class="overview-eyebrow">Revision History</span>
         <span class="sub">${submittedEntries.length} ${submittedEntries.length === 1 ? "revision" : "revisions"}</span>
