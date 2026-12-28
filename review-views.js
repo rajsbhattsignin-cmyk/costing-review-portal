@@ -241,34 +241,11 @@ function buildReviewHtml(session, calc, expandedIds) {
   const approvalNotesDisplay = approvalNotesRaw || "N/A";
 
   const isHistoryOpen = typeof reviewHistoryOpen !== "undefined" && reviewHistoryOpen;
-  const historyEntries = typeof reviewHistoryEntries !== "undefined" && Array.isArray(reviewHistoryEntries) ? reviewHistoryEntries : [];
-  const lastDraft = typeof reviewLastSavedDraft !== "undefined" ? reviewLastSavedDraft : null;
 
   const iconBtnStyle = "width:32px; height:32px; padding:0; display:inline-flex; align-items:center; justify-content:center; border-radius:7px;";
   const historyBtnStyle = isHistoryOpen
     ? `${iconBtnStyle} background:rgba(122,162,247,0.16); border:1px solid rgba(122,162,247,0.45); color:var(--blue-soft);`
     : `${iconBtnStyle} background:rgba(255,255,255,0.03); border:1px solid var(--border); color:#aeb7c6;`;
-
-  const pkgId = typeof getRevisionHistoryPackageToken === "function"
-    ? getRevisionHistoryPackageToken(session)
-    : "";
-  const statusLower = String(session?.status || "").trim().toLowerCase();
-  const activeKind = statusLower === "approved" ? "approved" : "received";
-
-  if (typeof setRevisionHistoryState === "function") {
-    setRevisionHistoryState({
-      open: isHistoryOpen,
-      entries: historyEntries,
-      lastDraft,
-      baseline: session || null,
-      packageId: pkgId,
-      activeKind,
-      activeRevisionId: "",
-      previewKind: "",
-      previewRevisionId: "",
-      isEditing: false
-    });
-  }
 
   const historyCardHtml = typeof renderSharedRevisionHistoryCard === "function"
     ? renderSharedRevisionHistoryCard("review")
