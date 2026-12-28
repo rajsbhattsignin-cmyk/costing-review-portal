@@ -14,6 +14,10 @@ let reviseLoadedRevisionId = "";
 let reviseDraftNoticeDismissed = false;
 let reviseSubmitInFlight = false;
 
+let reviseInitialMode = "edit";
+let reviseInitialKind = "";
+let reviseInitialRevisionId = "";
+
 // Explicit selection state: rows are never clickable toggles and selection can never be cleared.
 // mode: "view" (read-only snapshot) | "edit" (draft/revision editing)
 // targetKind: "received" | "draft" | "revised" | "approved"
@@ -25,6 +29,18 @@ let reviseSelectionState = {
 };
 
 const REVISE_DEDUPE_WINDOW_MS = 10000;
+
+function openReviewHistoryPreview(kind = "received", revisionId = "") {
+  reviseInitialMode = "view";
+  reviseInitialKind = normalizeReviseTargetKind(kind);
+  reviseInitialRevisionId = String(revisionId || "").trim();
+  reviseLoadDraftOnEntry = false;
+  loadApprovedInReviseMode = false;
+  const id = activeSession?.reviewId || reviseDraftSession?.reviewId || "";
+  if (id) {
+    location.hash = `#/revise/${encodeURIComponent(id)}`;
+  }
+}
 
 function freezeImmutableSnapshot(obj) {
   if (!obj || typeof obj !== "object") return obj;
@@ -347,6 +363,8 @@ function openReviseView() {
   reviseSeedSource = null;
   reviseLoadDraftOnEntry = false;
   reviseInitialMode = "edit";
+  reviseInitialKind = "";
+  reviseInitialRevisionId = "";
   location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
 }
 
@@ -1600,15 +1618,12 @@ async function renderRevise(reviewId) {
       reviseLoadedRevisionId = approvedSource.revisionId || "";
     }
 
-    const requestedMode = (typeof reviseInitialMode !== "undefined" && reviseInitialMode === "view") ? "view" : "edit";
-    reviseInitialMode = "edit";
-
-    const requestedKind = (typeof reviseInitialKind !== "undefined" && reviseInitialKind)
+    const requestedMode = reviseInitialMode === "view" ? "view" : "edit";
+    const requestedKind = reviseInitialKind
       ? normalizeReviseTargetKind(reviseInitialKind)
       : normalizeReviseTargetKind(reviseLoadedSourceKind);
-    const requestedRevId = (typeof reviseInitialRevisionId !== "undefined")
-      ? String(reviseInitialRevisionId || "").trim()
-      : String(reviseLoadedRevisionId || "");
+    const requestedRevId = String(reviseInitialRevisionId || "").trim();
+    reviseInitialMode = "edit";
     reviseInitialKind = "";
     reviseInitialRevisionId = "";
 

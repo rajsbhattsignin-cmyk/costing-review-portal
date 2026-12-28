@@ -261,7 +261,9 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     `
     : "";
 
-  // Draft row (non-clickable container; buttons only; never unselects)
+  const rowStaticStyle = "cursor:default; pointer-events:auto;";
+
+  // Draft row (non-clickable container; buttons only; no row hover/selection feedback)
   let draftRowHtml = "";
   if (draft) {
     const rowKey = "draft";
@@ -269,13 +271,10 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     const isViewingHere = hasPreview && isSelected;
     const isEditingHere = !hasPreview && Boolean(st.isEditing) && isSelected;
     const isActive = isSelected;
-    const rowClass = isViewingHere
-      ? "history-row history-row--preview"
-      : (isEditingHere ? "history-row history-row--active" : "history-row history-row--draft");
 
     const onViewClick = isRevise
       ? "selectReviseTargetView('draft', '')"
-      : "openReviewHistoryPreview('draft')";
+      : "openReviewHistoryPreview('draft', '')";
     const onEditClick = isRevise
       ? "selectReviseTargetEdit('draft', '')"
       : "resumeDraftInRevise()";
@@ -284,7 +283,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
       : `<button type="button" class="btn btn-reject" onclick="discardSavedDraftFromReview()">Discard</button>`;
 
     draftRowHtml = `
-      <div class="${rowClass}" style="cursor:default;">
+      <div class="history-row history-row--draft" data-history-static="1" style="${rowStaticStyle}">
         <div style="min-width:0;">
           <div class="item-title">Draft <span class="badge badge-draft">Unsent</span> ${isActive ? `<span class="badge badge-revised">Active</span>` : ""}</div>
           <div class="item-sub">${escapeHtml(formatHistoryTimestampSafe(draft.savedAt))}${draft.notes ? ` · ${escapeHtml(draft.notes)}` : ""}</div>
@@ -302,7 +301,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     `;
   }
 
-  // Submitted revision rows (non-clickable container; buttons only; never unselects)
+  // Submitted revision rows (non-clickable container; buttons only; no row hover/selection feedback)
   const historyRowsHtml = submittedEntries.length
     ? submittedEntries.map((entry, idx) => {
         const isApprovedEntry = isApprovedRevisionEntry(entry);
@@ -312,10 +311,6 @@ function renderSharedRevisionHistoryCard(mode = "review") {
         const isViewingHere = hasPreview && isSelected;
         const isEditingHere = !hasPreview && Boolean(st.isEditing) && isSelected;
         const isActive = isSelected;
-
-        const rowClass = isViewingHere
-          ? "history-row history-row--preview"
-          : (isActive ? "history-row history-row--active" : "history-row");
 
         const statusBadge = isActive
           ? `<span class="badge ${isApprovedEntry ? "badge-approved" : "badge-revised"}">Active</span>`
@@ -334,7 +329,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
           : `openHistoryEntryInRevise('${escapedId}')`;
 
         return `
-          <div class="${rowClass}" ${isActive ? 'aria-current="true"' : ""} style="cursor:default;">
+          <div class="history-row" data-history-static="1" ${isActive ? 'aria-current="true"' : ""} style="${rowStaticStyle}">
             <div style="min-width:0;">
               <div class="item-title">${displayLabel} ${statusBadge}</div>
               <div class="item-sub">${escapeHtml(formatHistoryTimestampSafe(entry.submittedAt))}${entry.summary?.headline ? ` · ${escapeHtml(entry.summary.headline)}` : ""}${entry.notes ? ` · ${escapeHtml(entry.notes)}` : ""}</div>
@@ -352,7 +347,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
       }).join("")
     : `<div class="sub" style="padding:6px 2px;">No submitted revisions yet.</div>`;
 
-  // Immutable baseline row (non-clickable container; buttons only; strictly isolated to baseline)
+  // Immutable baseline row (non-clickable container; buttons only; no row hover/selection feedback)
   let receivedRowHtml = "";
   if (baseline) {
     const rowKey = "baseline";
@@ -360,19 +355,16 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     const isViewingHere = hasPreview && isSelected;
     const isEditingHere = !hasPreview && Boolean(st.isEditing) && isSelected;
     const isActive = isSelected;
-    const rowClass = isViewingHere
-      ? "history-row history-row--preview"
-      : (isActive ? "history-row history-row--active" : "history-row history-row--baseline");
 
     const onViewClick = isRevise
       ? "selectReviseTargetView('received', '')"
-      : "openReviewHistoryPreview('received')";
+      : "openReviewHistoryPreview('received', '')";
     const onEditClick = isRevise
       ? "selectReviseTargetEdit('received', '')"
       : "openReviewOpenReviseFromBaseline()";
 
     receivedRowHtml = `
-      <div class="${rowClass}" ${isActive ? 'aria-current="true"' : ""} style="cursor:default;">
+      <div class="history-row history-row--baseline" data-history-static="1" ${isActive ? 'aria-current="true"' : ""} style="${rowStaticStyle}">
         <div style="min-width:0;">
           <div class="item-title">🔒 Baseline ${isActive ? `<span class="badge badge-revised">Active</span>` : `<span class="badge badge-baseline">Locked</span>`}</div>
           <div class="item-sub">${escapeHtml(formatHistoryTimestampSafe(baseline.sentAt))} · ${(baseline.products || []).length} items · ${escapeHtml(baseline.marginPercent ?? 18)}% margin</div>
