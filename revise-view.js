@@ -888,7 +888,6 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
       <div class="overview-header-row">
         <span class="overview-eyebrow" style="color:var(--gold);">Draft (Unsent) · Saved ${escapeHtml(formatRevisionTimestamp(reviseLastSavedDraft.savedAt))}</span>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-ghost" onclick="openLastRevisionPreview()">Preview Draft</button>
           <button type="button" class="btn btn-reject" onclick="discardSavedDraftInRevise()">Discard Draft</button>
         </div>
       </div>
@@ -900,7 +899,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
       <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
         <span class="overview-eyebrow" style="color:#b8c7e0;">Read-Only Preview — ${escapeHtml(revisePreviewSnapshot.source)} · ${escapeHtml(formatRevisionTimestamp(revisePreviewSnapshot.timestamp))}</span>
         <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center;">
-          <button type="button" class="btn btn-revise" onclick="loadPreviewIntoDraft()">Load into Draft</button>
+          ${revisePreviewSnapshot.kind === "draft" ? "" : `<button type="button" class="btn btn-revise" onclick="loadPreviewIntoDraft()">Copy to Draft</button>`}
           <button type="button" class="btn btn-ghost" onclick="closeRevisionPreview()">Close Preview</button>
         </div>
       </div>
@@ -1264,7 +1263,19 @@ function paintReviseView(focusEditor = false) {
     : reviseDraftSession;
 
   const calc = computeTotals(displaySession, displaySession.marginPercent);
-  const diff = buildRevisionDiffSummary(reviseBaseline, displaySession.products, preservedNotes);
+  const diff = isPreview && revisePreviewSnapshot.kind === "received"
+    ? {
+        headline: "0 edited · +0 items · +0 add-ons · Δ Cost +$0.00",
+        editedProducts: 0,
+        addedProducts: 0,
+        addedAddOns: 0,
+        baseCost: calc.totalCost,
+        revisedCost: calc.totalCost,
+        costDelta: 0,
+        salesPreviewDelta: 0,
+        notes: preservedNotes
+      }
+    : buildRevisionDiffSummary(reviseBaseline, displaySession.products, preservedNotes);
 
   root.innerHTML = buildReviseHtml(displaySession, calc, expandedProductIds, diff, isPreview, preservedNotes);
 

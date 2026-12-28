@@ -155,10 +155,11 @@ function buildRevisionDiffSummary(baseline, revisedProducts, notes) {
   let addedProducts = 0;
   let addedAddOns = 0;
 
-  const baseCalc = computeTotals(baseline || { products: [] }, baseline?.marginPercent ?? 18);
+  const baseMargin = baseline?.marginPercent ?? 18;
+  const baseCalc = computeTotals(cloneReviseSession(baseline || { products: [] }), baseMargin);
   const revCalc = computeTotals(
-    { ...(baseline || {}), products: revisedProducts },
-    baseline?.marginPercent ?? 18
+    cloneReviseSession({ ...(baseline || {}), products: revisedProducts }),
+    baseMargin
   );
 
   for (const rp of (revisedProducts || [])) {
@@ -325,7 +326,7 @@ function buildOriginalSubmissionHistoryEntry(baseline, session) {
   if (!baseline || !Array.isArray(baseline.products)) return null;
   const pkg = baseline.packageId || getRevisePackageToken(session) || "";
   const marginPct = baseline.marginPercent ?? session?.marginPercent ?? 18;
-  const calc = computeTotals({ ...(session || {}), products: baseline.products }, marginPct);
+  const calc = computeTotals(cloneReviseSession({ ...(session || {}), products: baseline.products }), marginPct);
   const submittedAt = baseline.sentAt || session?.baselineSentAt || session?.sentAt || "";
   return {
     revisionId: `orig-${baseline.reviewId || session?.reviewId || ""}-${pkg || "v0"}`,

@@ -121,14 +121,11 @@ function formatHistoryTimestampSafe(iso) {
   return d.toLocaleString();
 }
 
-function buildInspectButtonHtml({ isPreviewingHere, isActiveHere, onClickAttr }) {
+function buildInspectButtonHtml({ isPreviewingHere, onClickAttr, label = "Inspect" }) {
   if (isPreviewingHere) {
     return `<button type="button" class="btn btn-revise" onclick="${onClickAttr}">Viewing</button>`;
   }
-  if (isActiveHere) {
-    return `<button type="button" class="btn btn-ghost" onclick="${onClickAttr}">Inspect</button>`;
-  }
-  return `<button type="button" class="btn btn-ghost" onclick="${onClickAttr}">Inspect</button>`;
+  return `<button type="button" class="btn btn-ghost" onclick="${onClickAttr}">${escapeHtml(label)}</button>`;
 }
 
 function resolveSelectedHistoryKey(state, submittedEntries, originalEntries, hasDraft, hasBaseline) {
@@ -167,11 +164,8 @@ function resolveSelectedHistoryKey(state, submittedEntries, originalEntries, has
   return "";
 }
 
-function describePreviewTarget(state, submittedEntries, baseline, draft) {
-  if (!state.previewKind) return "";
-  if (state.previewKind === "draft") {
-    return `Draft · ${formatHistoryTimestampSafe(draft?.savedAt)}`;
-  }
+function describePreviewTarget(state, submittedEntries, baseline) {
+  if (!state.previewKind || state.previewKind === "draft") return "";
   if (state.previewKind === "received") {
     return `Baseline · ${formatHistoryTimestampSafe(baseline?.sentAt)}`;
   }
@@ -210,19 +204,17 @@ function renderSharedRevisionHistoryCard(mode = "review") {
   );
   const latestSubmittedId = submittedEntries.length > 0 ? String(submittedEntries[0].revisionId || "").trim() : "";
 
-  const inspectBarHtml = isRevise && hasPreview
+  const isInspectingLockedSnapshot = isRevise && hasPreview && st.previewKind !== "draft";
+  const inspectBarHtml = isInspectingLockedSnapshot
     ? `
       <div class="history-inspect-bar">
-        <span class="sub" style="color:var(--blue-soft); font-weight:600;">Inspecting ${escapeHtml(describePreviewTarget(st, submittedEntries, baseline, draft))}</span>
-        <div style="display:flex; gap:6px;">
-          <button type="button" class="btn btn-revise" onclick="loadPreviewIntoDraft()">Use as Draft</button>
-          <button type="button" class="btn btn-ghost" onclick="closeRevisionPreview()">Done</button>
-        </div>
+        <span class="sub" style="color:var(--blue-soft); font-weight:600;">Inspecting ${escapeHtml(describePreviewTarget(st, submittedEntries, baseline))}</span>
+        <button type="button" class="btn btn-revise" onclick="loadPreviewIntoDraft()">Copy to Draft</button>
       </div>
     `
     : "";
 
-  // Draft row (amber rail, single Draft pill)
+  // Draft row (amber rail, single Draft pill; no extra Discard button in revise mode)
   let draftRowHtml = "";
   if (draft) {
     const rowKey = "draft";
@@ -233,12 +225,11 @@ function renderSharedRevisionHistoryCard(mode = "review") {
       : "resumeDraftInRevise()";
 
     const actionHtml = isRevise
-      ? `
-        <div style="display:flex; gap:6px;">
-          ${buildInspectButtonHtml({ isPreviewingHere: isPreviewing, isActiveHere: false, onClickAttr: inspectClick })}
-          <button type="button" class="btn btn-reject" onclick="discardSavedDraftInRevise()">Discard</button>
-        </div>
-      `
+      ? buildInspectButtonHtml({
+          isPreviewingHere: isPreviewing,
+          onClickAttr: inspectClick,
+          label: "Resume"
+        })
       : `
         <div style="display:flex; gap:6px;">
           <button type="button" class="btn btn-revise" onclick="resumeDraftInRevise()">Resume</button>
@@ -280,8 +271,8 @@ function renderSharedRevisionHistoryCard(mode = "review") {
 
         const actionHtml = buildInspectButtonHtml({
           isPreviewingHere: isPreviewing,
-          isActiveHere: isActive,
-          onClickAttr: inspectClick
+          onClickAttr: inspectClick,
+          label: "Inspect"
         });
 
         return `
@@ -312,8 +303,8 @@ function renderSharedRevisionHistoryCard(mode = "review") {
 
     const actionHtml = buildInspectButtonHtml({
       isPreviewingHere: isPreviewing,
-      isActiveHere: isActive,
-      onClickAttr: inspectClick
+      onClickAttr: inspectClick,
+      label: "Inspect"
     });
 
     receivedRowHtml = `
