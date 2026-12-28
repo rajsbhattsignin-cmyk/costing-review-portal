@@ -1066,6 +1066,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
   const canSaveRevision = !isPreview && !isReviewMode && hasSaveableRevisionChanges(diff, currentNotes);
   const isEditingCurrent = !isPreview && !isReviewMode && hasActiveReviseEdits(currentNotes);
   const btnState = getReviseButtonStates();
+  const uiMode = isPreview ? "view" : "edit";
 
   const selectedKind = isPreview ? (revisePreviewSnapshot.kind || "revised") : reviseLoadedSourceKind;
   const selectedRevisionId = isPreview ? (revisePreviewSnapshot.revisionId || "") : reviseLoadedRevisionId;
@@ -1113,7 +1114,7 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
   const cancelBtnStyle = `${iconBtnStyle} background:rgba(224,108,117,0.12); border:1px solid rgba(224,108,117,0.34); color:#e58b92;`;
 
   const reviseBannerHtml = `
-    <div class="overview-card" style="border-color:var(--blue-soft);">
+    <div class="overview-card" style="border-color:${isPreview ? "var(--blue-soft)" : "var(--teal)"};">
       <div class="overview-header-row">
         <span class="overview-eyebrow">${isPreview ? "Viewing Mode (Read-Only)" : "Editing Mode — Click Waste % or Rate to Edit (Qty Locked)"}</span>
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
@@ -1416,25 +1417,27 @@ function buildReviseHtml(session, calc, expandedIds, diff, isPreview, currentNot
   `;
 
   return `
-    ${draftNoticeHtml}
-    ${previewBannerHtml}
-    ${reviewModeBannerHtml}
-    ${reviseBannerHtml}
-    ${historyCardHtml}
-    ${overviewHtml}
-    ${marginCardHtml}
-    <div class="section-strip">
-      <span class="section-title">Line Items (${products.length})</span>
-      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-        ${isPreview ? "" : `<button type="button" class="btn btn-revise" onclick="addReviseProductBlock()">+ Add New Line Item</button>`}
-        <button type="button" class="btn btn-toggle-all ${allExpanded ? "is-expanded" : ""}" onclick="toggleAllReviseAccordions()">
-          ${allExpanded ? "▾ Collapse All" : "▸ Expand All"}
-        </button>
+    <div data-ui-mode="${uiMode}">
+      ${draftNoticeHtml}
+      ${previewBannerHtml}
+      ${reviewModeBannerHtml}
+      ${reviseBannerHtml}
+      ${historyCardHtml}
+      ${overviewHtml}
+      ${marginCardHtml}
+      <div class="section-strip">
+        <span class="section-title">Line Items (${products.length})</span>
+        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          ${isPreview ? "" : `<button type="button" class="btn btn-revise" onclick="addReviseProductBlock()">+ Add New Line Item</button>`}
+          <button type="button" class="btn btn-toggle-all ${allExpanded ? "is-expanded" : ""}" onclick="toggleAllReviseAccordions()">
+            ${allExpanded ? "▾ Collapse All" : "▸ Expand All"}
+          </button>
+        </div>
       </div>
+      ${cardsHtml || `<div class="empty-state">No line items in this quote.</div>`}
+      ${submitBoxHtml}
+      ${reviseFooterHtml}
     </div>
-    ${cardsHtml || `<div class="empty-state">No line items in this quote.</div>`}
-    ${submitBoxHtml}
-    ${reviseFooterHtml}
   `;
 }
 
@@ -1448,6 +1451,10 @@ function paintReviseView(focusEditor = false) {
   if (incExcNotesEl) reviseSectionNotesText = incExcNotesEl.value;
 
   const isPreview = Boolean(revisePreviewSnapshot);
+  if (document?.body) {
+    document.body.dataset.uiMode = isPreview ? "view" : "edit";
+  }
+
   const displaySession = isPreview
     ? {
         ...reviseDraftSession,

@@ -58,50 +58,52 @@ function buildQueueHtml(pending, done, visible, tab) {
   const canDelete = role === "admin" || role === "estimator";
 
   return `
-    <div class="overview-card">
-      <div class="overview-eyebrow">Project Overview</div>
-      <div class="kpi-grid" style="margin-top:6px;">
-        <div class="kpi-box">
-          <div class="kpi-label">Left to Review</div>
-          <div class="kpi-val" style="color:var(--waste-amber);">${pending.length}</div>
-        </div>
-        <div class="kpi-box">
-          <div class="kpi-label">Done</div>
-          <div class="kpi-val" style="color:var(--teal);">${done.length}</div>
-        </div>
-      </div>
-    </div>
-
-    <div class="tabs">
-      <div class="tab ${tab === "pending" ? "active" : ""}" onclick="switchQueueTab('pending')">
-        Left to Review (${pending.length})
-      </div>
-      <div class="tab ${tab === "done" ? "active" : ""}" onclick="switchQueueTab('done')">
-        Done (${done.length})
-      </div>
-    </div>
-
-    ${visible.length === 0 ? `
-      <div class="empty-state">No quotes in <strong>${tab === "pending" ? "Left to Review" : "Done"}</strong>.</div>
-    ` : visible.map(item => `
-      <div class="product-card" style="cursor:pointer; margin-bottom:8px;" onclick="location.hash='#/review/${encodeURIComponent(item.reviewId)}'">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-          <div style="min-width:0;">
-            <div style="font-weight:700; font-size:12.5px; color:var(--teal); overflow-wrap:anywhere;">${escapeHtml(item.projectName)}</div>
-            <div class="sub" style="margin-top:2px;">Margin: <span style="color:var(--blue-soft); font-weight:600;">${escapeHtml(item.marginPercent ?? 18)}%</span></div>
-            <div class="sub" style="margin-top:2px;">
-  Estimator: <span style="color:var(--text); font-weight:600;">${escapeHtml(item.ownerEstimatorName || item.ownerEstimatorId || "Unknown")}</span>
-  · Reviewer: <span style="color:var(--text); font-weight:600;">${escapeHtml(item.assignedReviewerName || item.assignedReviewerId || "Unassigned")}</span>
-</div>
-            <div class="sub" style="margin-top:2px;">${escapeHtml(formatReceivedTimestamp(item))}</div>
+    <div data-ui-mode="view">
+      <div class="overview-card">
+        <div class="overview-eyebrow">Project Overview</div>
+        <div class="kpi-grid" style="margin-top:6px;">
+          <div class="kpi-box">
+            <div class="kpi-label">Left to Review</div>
+            <div class="kpi-val" style="color:var(--waste-amber);">${pending.length}</div>
           </div>
-          <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
-            ${statusBadge(item.status)}
-            ${canDelete ? `<button type="button" class="btn btn-reject" onclick="event.stopPropagation(); deleteQueueReview('${escapeHtml(item.reviewId)}', '${escapeHtml(item.ownerEstimatorId || "")}', '${escapeHtml(item.assignedReviewerId || "")}')">Delete</button>` : ""}
+          <div class="kpi-box">
+            <div class="kpi-label">Done</div>
+            <div class="kpi-val" style="color:var(--teal);">${done.length}</div>
           </div>
         </div>
       </div>
-    `).join("")}
+
+      <div class="tabs">
+        <div class="tab ${tab === "pending" ? "active" : ""}" onclick="switchQueueTab('pending')">
+          Left to Review (${pending.length})
+        </div>
+        <div class="tab ${tab === "done" ? "active" : ""}" onclick="switchQueueTab('done')">
+          Done (${done.length})
+        </div>
+      </div>
+
+      ${visible.length === 0 ? `
+        <div class="empty-state">No quotes in <strong>${tab === "pending" ? "Left to Review" : "Done"}</strong>.</div>
+      ` : visible.map(item => `
+        <div class="product-card" style="cursor:pointer; margin-bottom:8px;" onclick="location.hash='#/review/${encodeURIComponent(item.reviewId)}'">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+            <div style="min-width:0;">
+              <div style="font-weight:700; font-size:12.5px; color:var(--teal); overflow-wrap:anywhere;">${escapeHtml(item.projectName)}</div>
+              <div class="sub" style="margin-top:2px;">Margin: <span style="color:var(--blue-soft); font-weight:600;">${escapeHtml(item.marginPercent ?? 18)}%</span></div>
+              <div class="sub" style="margin-top:2px;">
+    Estimator: <span style="color:var(--text); font-weight:600;">${escapeHtml(item.ownerEstimatorName || item.ownerEstimatorId || "Unknown")}</span>
+    · Reviewer: <span style="color:var(--text); font-weight:600;">${escapeHtml(item.assignedReviewerName || item.assignedReviewerId || "Unassigned")}</span>
+  </div>
+              <div class="sub" style="margin-top:2px;">${escapeHtml(formatReceivedTimestamp(item))}</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+              ${statusBadge(item.status)}
+              ${canDelete ? `<button type="button" class="btn btn-reject" onclick="event.stopPropagation(); deleteQueueReview('${escapeHtml(item.reviewId)}', '${escapeHtml(item.ownerEstimatorId || "")}', '${escapeHtml(item.assignedReviewerId || "")}')">Delete</button>` : ""}
+            </div>
+          </div>
+        </div>
+      `).join("")}
+    </div>
   `;
 }
 
@@ -298,89 +300,91 @@ function buildReviewHtml(session, calc, expandedIds) {
   ` : "";
 
   return `
-    <div class="overview-card" style="border-color:rgba(130,154,196,0.42); background:#1d2432; text-align:center;">
-      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-        <span class="overview-eyebrow" style="color:#b8c7e0; flex:1; text-align:center;">Read-Only Review Mode</span>
-        <button type="button" style="${historyBtnStyle}" onclick="toggleReviewHistory()" title="${isHistoryOpen ? "Hide Submit History" : "Submit History"}" aria-label="${isHistoryOpen ? "Hide Submit History" : "Submit History"}">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
-        </button>
+    <div data-ui-mode="view">
+      <div class="overview-card" style="border-color:rgba(130,154,196,0.42); background:#1d2432; text-align:center;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <span class="overview-eyebrow" style="color:#b8c7e0; flex:1; text-align:center;">Read-Only Review Mode</span>
+          <button type="button" style="${historyBtnStyle}" onclick="toggleReviewHistory()" title="${isHistoryOpen ? "Hide Submit History" : "Submit History"}" aria-label="${isHistoryOpen ? "Hide Submit History" : "Submit History"}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+          </button>
+        </div>
       </div>
+
+      ${historyCardHtml}
+
+      <div class="overview-card">
+        <div class="overview-header-row">
+          <span class="overview-eyebrow">Project Overview</span>
+          ${statusBadge(session.status)}
+        </div>
+
+        <h1 class="overview-title">${escapeHtml(session.projectName)}</h1>
+
+        <div class="overview-lines">
+          <span class="overview-line-label">Estimator</span>
+          <p class="overview-line-val">${escapeHtml(estimatorDisplay)}</p>
+          <span class="overview-line-label">Reviewer</span>
+          <p class="overview-line-val">${escapeHtml(reviewerDisplay)}</p>
+          <span class="overview-line-label">Address</span>
+          <p class="overview-line-val">${escapeHtml(addressDisplay)}</p>
+          <span class="overview-line-label">Due Date</span>
+          <p class="overview-line-val">${escapeHtml(dueDateDisplay)}</p>
+          <span class="overview-line-label">Designer</span>
+          <p class="overview-line-val">${escapeHtml(designerDisplay)}</p>
+          <span class="overview-line-label">GCs</span>
+          <div class="overview-line-val"><span class="gc-chips-wrap">${renderGcChipsHtml(session.gcName)}</span></div>
+          <span class="overview-line-label">Scope Notes</span>
+          <p class="overview-line-val">${escapeHtml(scopeDisplay)}</p>
+          <span class="overview-line-label">Addendum Notes</span>
+          <p class="overview-line-val">${escapeHtml(addendumDisplay)}</p>
+          <span class="overview-line-label">Approval Notes</span>
+          <p class="overview-line-val">${escapeHtml(approvalNotesDisplay)}</p>
+        </div>
+        ${incExcHtml}
+      </div>
+
+      <div id="marginTotalsCard" class="margin-totals-card">
+        <div class="margin-bar">
+          <div style="min-width:0;">
+            <div style="font-weight:700; font-size:13px; color:var(--text);">Margin % Preview</div>
+            <div class="sub">Read-only in Review mode — click Revise Costing to adjust</div>
+          </div>
+          <div class="margin-stepper">
+            <input id="marginInput" class="margin-input" type="number" min="0" max="99" step="0.5"
+                   value="${escapeHtml(calc.marginPct)}" disabled />
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-box">
+            <div class="kpi-label">Total Cost</div>
+            <div id="dashCost" class="kpi-val">${fmtMoney(calc.totalCost)}</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-label">Profit ($)</div>
+            <div id="dashProfit" class="kpi-val" style="color:#86f0dc;">${fmtMoney(calc.totalProfit)}</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-label">Sales Total</div>
+            <div id="dashSales" class="kpi-val" style="color:var(--gold);">${fmtMoney(calc.totalSales)}</div>
+          </div>
+          <div class="kpi-box">
+            <div class="kpi-label">Products</div>
+            <div class="kpi-val" style="color:var(--blue-soft);">${products.length}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-strip">
+        <span class="section-title">Scanned Products in Memory (${products.length})</span>
+        <div style="display:flex; gap:5px; flex-shrink:0;">
+          <button id="toggleAllBtn" type="button" class="btn btn-toggle-all ${allExpanded ? "is-expanded" : ""}" onclick="toggleAllAccordions()">
+            ${allExpanded ? "▾ Collapse All" : "▸ Expand All"}
+          </button>
+        </div>
+      </div>
+
+      ${productCardsHtml}
     </div>
-
-    ${historyCardHtml}
-
-    <div class="overview-card">
-      <div class="overview-header-row">
-        <span class="overview-eyebrow">Project Overview</span>
-        ${statusBadge(session.status)}
-      </div>
-
-      <h1 class="overview-title">${escapeHtml(session.projectName)}</h1>
-
-      <div class="overview-lines">
-        <span class="overview-line-label">Estimator</span>
-        <p class="overview-line-val">${escapeHtml(estimatorDisplay)}</p>
-        <span class="overview-line-label">Reviewer</span>
-        <p class="overview-line-val">${escapeHtml(reviewerDisplay)}</p>
-        <span class="overview-line-label">Address</span>
-        <p class="overview-line-val">${escapeHtml(addressDisplay)}</p>
-        <span class="overview-line-label">Due Date</span>
-        <p class="overview-line-val">${escapeHtml(dueDateDisplay)}</p>
-        <span class="overview-line-label">Designer</span>
-        <p class="overview-line-val">${escapeHtml(designerDisplay)}</p>
-        <span class="overview-line-label">GCs</span>
-        <div class="overview-line-val"><span class="gc-chips-wrap">${renderGcChipsHtml(session.gcName)}</span></div>
-        <span class="overview-line-label">Scope Notes</span>
-        <p class="overview-line-val">${escapeHtml(scopeDisplay)}</p>
-        <span class="overview-line-label">Addendum Notes</span>
-        <p class="overview-line-val">${escapeHtml(addendumDisplay)}</p>
-        <span class="overview-line-label">Approval Notes</span>
-        <p class="overview-line-val">${escapeHtml(approvalNotesDisplay)}</p>
-      </div>
-      ${incExcHtml}
-    </div>
-
-    <div id="marginTotalsCard" class="margin-totals-card">
-      <div class="margin-bar">
-        <div style="min-width:0;">
-          <div style="font-weight:700; font-size:13px; color:var(--text);">Margin % Preview</div>
-          <div class="sub">Read-only in Review mode — click Revise Costing to adjust</div>
-        </div>
-        <div class="margin-stepper">
-          <input id="marginInput" class="margin-input" type="number" min="0" max="99" step="0.5"
-                 value="${escapeHtml(calc.marginPct)}" disabled />
-        </div>
-      </div>
-
-      <div class="kpi-grid">
-        <div class="kpi-box">
-          <div class="kpi-label">Total Cost</div>
-          <div id="dashCost" class="kpi-val">${fmtMoney(calc.totalCost)}</div>
-        </div>
-        <div class="kpi-box">
-          <div class="kpi-label">Profit ($)</div>
-          <div id="dashProfit" class="kpi-val" style="color:#86f0dc;">${fmtMoney(calc.totalProfit)}</div>
-        </div>
-        <div class="kpi-box">
-          <div class="kpi-label">Sales Total</div>
-          <div id="dashSales" class="kpi-val" style="color:var(--gold);">${fmtMoney(calc.totalSales)}</div>
-        </div>
-        <div class="kpi-box">
-          <div class="kpi-label">Products</div>
-          <div class="kpi-val" style="color:var(--blue-soft);">${products.length}</div>
-        </div>
-      </div>
-    </div>
-
-    <div class="section-strip">
-      <span class="section-title">Scanned Products in Memory (${products.length})</span>
-      <div style="display:flex; gap:5px; flex-shrink:0;">
-        <button id="toggleAllBtn" type="button" class="btn btn-toggle-all ${allExpanded ? "is-expanded" : ""}" onclick="toggleAllAccordions()">
-          ${allExpanded ? "▾ Collapse All" : "▸ Expand All"}
-        </button>
-      </div>
-    </div>
-
-    ${productCardsHtml}
   `;
 }

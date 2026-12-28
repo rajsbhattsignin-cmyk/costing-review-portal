@@ -547,8 +547,52 @@ html, body {
 
 .product-card.expanded {
   background: var(--bg);
-  border: 3px solid var(--teal);
-  box-shadow: 0 0 0 1px rgba(124, 232, 213, 0.35), 0 8px 22px rgba(0, 0, 0, 0.35);
+  border: 2px solid var(--teal);
+  box-shadow: 0 0 0 1px rgba(124, 232, 213, 0.25), 0 6px 18px rgba(0, 0, 0, 0.3);
+}
+
+/* Mode-driven UI theming: Viewing mode (blue) vs Editing mode (green preserved) */
+[data-ui-mode="view"] .topbar,
+.ui-mode-view .topbar {
+  border-color: rgba(86, 156, 214, 0.65);
+}
+
+[data-ui-mode="view"] .brand,
+.ui-mode-view .brand {
+  color: var(--blue-soft);
+}
+
+[data-ui-mode="view"] .product-card,
+.ui-mode-view .product-card {
+  border: 1.5px solid rgba(86, 156, 214, 0.72);
+}
+
+[data-ui-mode="view"] .product-card.expanded,
+.ui-mode-view .product-card.expanded {
+  border: 2px solid var(--blue-soft);
+  box-shadow: 0 0 0 1px rgba(156, 220, 254, 0.28), 0 6px 18px rgba(0, 0, 0, 0.32);
+}
+
+[data-ui-mode="view"] .product-top-row:hover,
+.ui-mode-view .product-top-row:hover,
+[data-ui-mode="view"] .product-card.expanded .product-top-row,
+.ui-mode-view .product-card.expanded .product-top-row {
+  background: rgba(86, 156, 214, 0.14);
+  border-color: rgba(156, 220, 254, 0.65);
+}
+
+[data-ui-mode="view"] .toggle-arrow,
+.ui-mode-view .toggle-arrow {
+  background: rgba(86, 156, 214, 0.16);
+  border-color: var(--blue-soft);
+  color: var(--blue-soft);
+}
+
+[data-ui-mode="view"] .legend-tag,
+.ui-mode-view .legend-tag,
+[data-ui-mode="view"] .card-totals-label,
+.ui-mode-view .card-totals-label {
+  color: var(--blue-soft);
 }
 
 .product-top-row {
@@ -1002,11 +1046,21 @@ textarea:focus {
   display: none;
 }
 
+/* Diff Totals Strip: distinct warm/indigo delta highlight instead of estimate grey */
 .revise-summary-strip {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 6px;
   margin-top: 8px;
+  padding: 7px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, rgba(245, 222, 155, 0.14), rgba(86, 156, 214, 0.14));
+  border: 1px solid rgba(245, 222, 155, 0.45);
+}
+
+.revise-summary-strip .kpi-box {
+  background: rgba(20, 28, 42, 0.86);
+  border-color: rgba(245, 222, 155, 0.35);
 }
 
 @media (min-width: 640px) {

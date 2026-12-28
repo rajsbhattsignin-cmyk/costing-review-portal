@@ -47,6 +47,36 @@ function isOriginalSubmissionEntry(entry) {
   return id.startsWith("orig-") || status === "ORIGINAL SUBMISSION" || Number(entry.revisionNumber) === 0;
 }
 
+function buildRevisionNumberMap(submittedEntries) {
+  const map = new Map();
+  if (!Array.isArray(submittedEntries) || submittedEntries.length === 0) return map;
+
+  const chronological = submittedEntries
+    .map((entry, idx) => ({ entry, idx, ts: Date.parse(entry?.submittedAt || 0) || 0 }))
+    .sort((a, b) => (a.ts - b.ts) || (a.idx - b.idx));
+
+  chronological.forEach((item, i) => {
+    const revId = String(item.entry?.revisionId || "").trim();
+    const num = Number.isFinite(Number(item.entry?.revisionNumber)) && Number(item.entry.revisionNumber) > 0
+      ? Number(item.entry.revisionNumber)
+      : (i + 1);
+    const key = revId || `idx:${item.idx}`;
+    map.set(key, num);
+  });
+
+  return map;
+}
+
+function formatRevisionDisplayLabel(entry, revNumber = null) {
+  if (Number.isFinite(Number(revNumber)) && Number(revNumber) > 0) {
+    return `Revision #${Number(revNumber)}`;
+  }
+  if (Number.isFinite(Number(entry?.revisionNumber)) && Number(entry.revisionNumber) > 0) {
+    return `Revision #${Number(entry.revisionNumber)}`;
+  }
+  return entry?.revisionId || "Revision";
+}
+
 function buildHistoryContentKey(entry) {
   if (!entry || typeof entry !== "object") return "";
   const s = entry.summary || {};
@@ -183,11 +213,14 @@ function describePreviewTarget(state, submittedEntries, baseline) {
   if (state.previewKind === "received") {
     return `Baseline · ${formatHistoryTimestampSafe(baseline?.sentAt)}`;
   }
+  const revNumberMap = buildRevisionNumberMap(submittedEntries);
   const match = state.previewRevisionId
     ? submittedEntries.find(e => e.revisionId === state.previewRevisionId)
     : submittedEntries.find(e => isApprovedRevisionEntry(e));
   if (match) {
-    return `${match.revisionId || "Revision"} · ${formatHistoryTimestampSafe(match.submittedAt)}`;
+    const num = revNumberMap.get(String(match.revisionId || "").trim());
+    const label = formatRevisionDisplayLabel(match, num);
+    return `${label} · ${formatHistoryTimestampSafe(match.submittedAt)}`;
   }
   return "Snapshot";
 }
@@ -201,6 +234,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
   const filtered = filterEntriesForPackage(st.entries, pkgId);
   const originalEntries = filtered.filter(e => isOriginalSubmissionEntry(e));
   const submittedEntries = filtered.filter(e => !isOriginalSubmissionEntry(e));
+  const revNumberMap = buildRevisionNumberMap(submittedEntries);
 
   const draft =
     st.lastDraft && (!pkgId || !st.lastDraft.packageId || st.lastDraft.packageId === pkgId)
@@ -270,7 +304,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
 
   // Submitted revision rows (non-clickable container; buttons only; never unselects)
   const historyRowsHtml = submittedEntries.length
-    ? submittedEntries.map(entry => {
+    ? submittedEntries.map((entry, idx) => {
         const isApprovedEntry = isApprovedRevisionEntry(entry);
         const entryKind = isApprovedEntry ? "approved" : "revised";
         const rowKey = `rev:${entry.revisionId}`;
@@ -288,6 +322,10 @@ function renderSharedRevisionHistoryCard(mode = "review") {
           ? `<span class="badge ${isApprovedEntry ? "badge-approved" : "badge-revised"}">Active</span>`
           : (isApprovedEntry ? `<span class="badge badge-approved">Approved</span>` : "");
 
+        const revKey = String(entry.revisionId || "").trim() || `idx:${idx}`;
+        const revNum = revNumberMap.get(revKey);
+        const displayLabel = escapeHtml(formatRevisionDisplayLabel(entry, revNum));
+
         const escapedId = escapeHtml(entry.revisionId);
         const onViewClick = isRevise
           ? `selectReviseTargetView('${entryKind}', '${escapedId}')`
@@ -299,7 +337,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
         return `
           <div class="${rowClass}" ${isActive ? 'aria-current="true"' : ""} style="cursor:default;">
             <div style="min-width:0;">
-              <div class="item-title">${escapedId || "Revision"} ${statusBadge}</div>
+              <div class="item-title">${displayLabel} ${statusBadge}</div>
               <div class="item-sub">${escapeHtml(formatHistoryTimestampSafe(entry.submittedAt))}${entry.summary?.headline ? ` · ${escapeHtml(entry.summary.headline)}` : ""}${entry.notes ? ` · ${escapeHtml(entry.notes)}` : ""}</div>
             </div>
             <div>${buildFourStateRowActions({

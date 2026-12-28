@@ -78,6 +78,27 @@ function normalizeSession(raw) {
   const status = String(raw.status || "pending");
   const rawProducts = Array.isArray(raw.products) ? raw.products : (Array.isArray(raw.Products) ? raw.Products : []);
 
+  const ownerEstimatorId = String(raw.ownerEstimatorId || raw.OwnerEstimatorId || raw.estimatorId || "").trim();
+  const assignedReviewerId = String(raw.assignedReviewerId || raw.AssignedReviewerId || raw.reviewerId || "").trim();
+  const ownerEstimatorName = String(
+    raw.ownerEstimatorName ||
+    raw.OwnerEstimatorName ||
+    raw.estimatorName ||
+    raw.EstimatorName ||
+    raw.packageMeta?.ownerEstimatorName ||
+    raw.packageMeta?.estimatorName ||
+    ""
+  ).trim();
+  const assignedReviewerName = String(
+    raw.assignedReviewerName ||
+    raw.AssignedReviewerName ||
+    raw.reviewerName ||
+    raw.ReviewerName ||
+    raw.packageMeta?.assignedReviewerName ||
+    raw.packageMeta?.reviewerName ||
+    ""
+  ).trim();
+
   const products = rawProducts.map((p, pIdx) => {
     const id = String(p.id || p.Id || p.LegendTag || `prod-${pIdx + 1}`);
     const tag = String(p.tag || p.LegendTag || `ITEM-${pIdx + 1}`);
@@ -158,8 +179,10 @@ function normalizeSession(raw) {
     reviewId,
     packageId,
     projectId: reviewId,
-    ownerEstimatorId: String(raw.ownerEstimatorId || ""),
-    assignedReviewerId: String(raw.assignedReviewerId || ""),
+    ownerEstimatorId,
+    assignedReviewerId,
+    ownerEstimatorName,
+    assignedReviewerName,
     projectName,
     projectAddress,
     gcName: parseGcList(gcRaw).join(" | "),
