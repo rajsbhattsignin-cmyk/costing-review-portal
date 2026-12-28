@@ -237,7 +237,6 @@ function selectReviseTargetView(kind, revisionId = "") {
   const normalizedKind = normalizeReviseTargetKind(kind);
   const revId = normalizedKind === "received" ? "" : String(revisionId || "").trim();
 
-  // Always-on selection: clicking View on the already-active viewing target stays selected.
   if (
     reviseSelectionState.mode === "view" &&
     normalizeReviseTargetKind(reviseSelectionState.targetKind) === normalizedKind &&
@@ -268,7 +267,6 @@ function selectReviseTargetEdit(kind, revisionId = "") {
   const normalizedKind = normalizeReviseTargetKind(kind);
   const revId = normalizedKind === "received" ? "" : String(revisionId || "").trim();
 
-  // Always-on selection: if already in edit mode for this exact target, keep editing.
   if (
     !revisePreviewSnapshot &&
     reviseSelectionState.mode === "edit" &&
@@ -348,6 +346,7 @@ function openReviseView() {
   loadApprovedInReviseMode = typeof isSessionApproved === "function" ? isSessionApproved(activeSession) : false;
   reviseSeedSource = null;
   reviseLoadDraftOnEntry = false;
+  reviseInitialMode = "edit";
   location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
 }
 
@@ -978,7 +977,6 @@ function openReceivedBaselinePreview() {
 }
 
 function closeRevisionPreview() {
-  // Never leave selection empty; return to active edit target.
   revisePreviewSnapshot = null;
   reviseSelectionState = {
     mode: "edit",
@@ -1602,11 +1600,41 @@ async function renderRevise(reviewId) {
       reviseLoadedRevisionId = approvedSource.revisionId || "";
     }
 
-    reviseSelectionState = {
-      mode: "edit",
-      targetKind: normalizeReviseTargetKind(reviseLoadedSourceKind),
-      targetId: String(reviseLoadedRevisionId || "")
-    };
+    const requestedMode = (typeof reviseInitialMode !== "undefined" && reviseInitialMode === "view") ? "view" : "edit";
+    reviseInitialMode = "edit";
+
+    const requestedKind = (typeof reviseInitialKind !== "undefined" && reviseInitialKind)
+      ? normalizeReviseTargetKind(reviseInitialKind)
+      : normalizeReviseTargetKind(reviseLoadedSourceKind);
+    const requestedRevId = (typeof reviseInitialRevisionId !== "undefined")
+      ? String(reviseInitialRevisionId || "").trim()
+      : String(reviseLoadedRevisionId || "");
+    reviseInitialKind = "";
+    reviseInitialRevisionId = "";
+
+    if (requestedMode === "view") {
+      const snap = buildReviseSnapshotFromTarget(requestedKind, requestedRevId);
+      if (snap) {
+        revisePreviewSnapshot = snap;
+        reviseSelectionState = {
+          mode: "view",
+          targetKind: snap.kind,
+          targetId: snap.revisionId || ""
+        };
+      } else {
+        reviseSelectionState = {
+          mode: "edit",
+          targetKind: normalizeReviseTargetKind(reviseLoadedSourceKind),
+          targetId: String(reviseLoadedRevisionId || "")
+        };
+      }
+    } else {
+      reviseSelectionState = {
+        mode: "edit",
+        targetKind: normalizeReviseTargetKind(reviseLoadedSourceKind),
+        targetId: String(reviseLoadedRevisionId || "")
+      };
+    }
 
     const latestHistoryEntry = reviseHistoryEntries[0] || null;
     const rawCarriedNotes = shouldLoadDraft

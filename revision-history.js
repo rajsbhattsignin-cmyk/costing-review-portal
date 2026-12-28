@@ -250,7 +250,6 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     Boolean(draft),
     Boolean(baseline)
   );
-  const latestSubmittedId = submittedEntries.length > 0 ? String(submittedEntries[0].revisionId || "").trim() : "";
 
   const isViewingLockedSnapshot = isRevise && hasPreview && st.previewKind !== "draft";
   const inspectBarHtml = isViewingLockedSnapshot
@@ -269,6 +268,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     const isSelected = selectedKey === rowKey;
     const isViewingHere = hasPreview && isSelected;
     const isEditingHere = !hasPreview && Boolean(st.isEditing) && isSelected;
+    const isActive = isSelected;
     const rowClass = isViewingHere
       ? "history-row history-row--preview"
       : (isEditingHere ? "history-row history-row--active" : "history-row history-row--draft");
@@ -286,7 +286,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     draftRowHtml = `
       <div class="${rowClass}" style="cursor:default;">
         <div style="min-width:0;">
-          <div class="item-title">Draft <span class="badge badge-draft">Unsent</span></div>
+          <div class="item-title">Draft <span class="badge badge-draft">Unsent</span> ${isActive ? `<span class="badge badge-revised">Active</span>` : ""}</div>
           <div class="item-sub">${escapeHtml(formatHistoryTimestampSafe(draft.savedAt))}${draft.notes ? ` · ${escapeHtml(draft.notes)}` : ""}</div>
         </div>
         <div>${buildFourStateRowActions({
@@ -311,8 +311,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
         const isSelected = selectedKey === rowKey;
         const isViewingHere = hasPreview && isSelected;
         const isEditingHere = !hasPreview && Boolean(st.isEditing) && isSelected;
-        const isLatestSubmitted = Boolean(latestSubmittedId) && String(entry.revisionId || "").trim() === latestSubmittedId;
-        const isActive = !hasPreview && (isSelected || isLatestSubmitted);
+        const isActive = isSelected;
 
         const rowClass = isViewingHere
           ? "history-row history-row--preview"
@@ -329,7 +328,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
         const escapedId = escapeHtml(entry.revisionId);
         const onViewClick = isRevise
           ? `selectReviseTargetView('${entryKind}', '${escapedId}')`
-          : `openHistoryEntryInRevise('${escapedId}')`;
+          : `openReviewHistoryPreview('${entryKind}', '${escapedId}')`;
         const onEditClick = isRevise
           ? `selectReviseTargetEdit('${entryKind}', '${escapedId}')`
           : `openHistoryEntryInRevise('${escapedId}')`;
@@ -360,7 +359,7 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     const isSelected = selectedKey === rowKey;
     const isViewingHere = hasPreview && isSelected;
     const isEditingHere = !hasPreview && Boolean(st.isEditing) && isSelected;
-    const isActive = !hasPreview && (isSelected || submittedEntries.length === 0);
+    const isActive = isSelected;
     const rowClass = isViewingHere
       ? "history-row history-row--preview"
       : (isActive ? "history-row history-row--active" : "history-row history-row--baseline");
