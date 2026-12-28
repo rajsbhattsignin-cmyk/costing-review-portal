@@ -198,6 +198,7 @@ function buildRevisionDiffSummary(baseline, revisedProducts, notes, options = {}
   let addedProducts = 0;
   let removedProducts = 0;
   let addedAddOns = 0;
+  let removedAddOns = 0;
 
   revProducts.forEach((rp, idx) => {
     const key = getDiffProductKey(rp, idx);
@@ -210,37 +211,62 @@ function buildRevisionDiffSummary(baseline, revisedProducts, notes, options = {}
       return;
     }
 
+    const baseAddOnMap = new Map(
+      (bp.addOns || []).map((a, aIdx) => [getDiffAddOnKey(a, aIdx), a])
+    );
+    const revAddOnKeys = new Set();
+    let addOnChanged = false;
+
+    (rp.addOns || []).forEach((ra, aIdx) => {
+      const aKey = getDiffAddOnKey(ra, aIdx);
+      revAddOnKeys.add(aKey);
+      const ba = baseAddOnMap.get(aKey);
+      if (!ba) {
+        addedAddOns += 1;
+        addOnChanged = true;
+      } else if (
+        !diffApproxEqual(ra.qty, ba.qty, 1e-4) ||
+        !diffApproxEqual(ra.unitCostRate, ba.unitCostRate, 1e-2) ||
+        !diffApproxEqual(ra.ruleValue, ba.ruleValue, 1e-4) ||
+        String(ra.description || "").trim() !== String(ba.description || "").trim()
+      ) {
+        addOnChanged = true;
+      }
+    });
+
+    (bp.addOns || []).forEach((ba, aIdx) => {
+      if (!revAddOnKeys.has(getDiffAddOnKey(ba, aIdx))) {
+        removedAddOns += 1;
+        addOnChanged = true;
+      }
+    });
+
     const changed =
       !diffApproxEqual(rp.takeoffQty, bp.takeoffQty, 1e-4) ||
       !diffApproxEqual(rp.orderQty, bp.orderQty, 1e-4) ||
       !diffApproxEqual(rp.wasteRatio, bp.wasteRatio, 1e-6) ||
       !diffApproxEqual(rp.supplyUnitCostRate, bp.supplyUnitCostRate, 1e-2) ||
       String(rp.description || "").trim() !== String(bp.description || "").trim() ||
-      String(rp.unit || "").trim() !== String(bp.unit || "").trim();
+      String(rp.unit || "").trim() !== String(bp.unit || "").trim() ||
+      addOnChanged;
 
     if (changed) editedProducts += 1;
-
-    const baseAddOnKeys = new Set(
-      (bp.addOns || []).map((a, aIdx) => getDiffAddOnKey(a, aIdx))
-    );
-    (rp.addOns || []).forEach((ra, aIdx) => {
-      if (!baseAddOnKeys.has(getDiffAddOnKey(ra, aIdx))) {
-        addedAddOns += 1;
-      }
-    });
   });
 
   baseProducts.forEach((bp, idx) => {
     if (!revKeys.has(getDiffProductKey(bp, idx))) {
       removedProducts += 1;
+      removedAddOns += (bp.addOns || []).length;
     }
   });
 
   const baseCalc = computeTotals(baseClone, baseMargin);
   const revCalc = computeTotals(revClone, revMargin);
+  const revAtBaseMarginCalc = computeTotals(revClone, baseMargin);
 
   const costDelta = reviseRound2(revCalc.totalCost - baseCalc.totalCost);
   const salesDelta = reviseRound2(revCalc.totalSales - baseCalc.totalSales);
+  const salesAtBaseMarginDelta = reviseRound2(revAtBaseMarginCalc.totalSales - baseCalc.totalSales);
   const costSign = costDelta >= 0 ? "+" : "-";
   const salesSign = salesDelta >= 0 ? "+" : "-";
 
@@ -255,12 +281,14 @@ function buildRevisionDiffSummary(baseline, revisedProducts, notes, options = {}
     addedProducts,
     removedProducts,
     addedAddOns,
+    removedAddOns,
     baseCost: baseCalc.totalCost,
     revisedCost: revCalc.totalCost,
     baseSales: baseCalc.totalSales,
     revisedSales: revCalc.totalSales,
     costDelta,
     salesDelta,
+    salesAtBaseMarginDelta,
     salesPreviewDelta: salesDelta,
     notes: String(notes || "").trim()
   };
@@ -418,11 +446,14 @@ function buildOriginalSubmissionHistoryEntry(baseline, session) {
       headline: "Original estimator submission",
       editedProducts: 0,
       addedProducts: 0,
+      removedProducts: 0,
       addedAddOns: 0,
+      removedAddOns: 0,
       baseCost: calc.totalCost,
       revisedCost: calc.totalCost,
       costDelta: 0,
       salesDelta: 0,
+      salesAtBaseMarginDelta: 0,
       salesPreviewDelta: 0,
       notes: ""
     },

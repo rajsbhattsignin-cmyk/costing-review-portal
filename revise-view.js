@@ -76,6 +76,11 @@ function resolveImmutableBaselineSession(session, historyData = null) {
   const localBase = typeof loadOriginalBaselineLocal === "function"
     ? loadOriginalBaselineLocal(session?.reviewId || "", pkgId)
     : null;
+  const entries = Array.isArray(historyData?.entries) ? historyData.entries : [];
+  const historyOriginal = entries.find(
+    e => e && (e.isOriginalSubmission || Number(e.revisionNumber) === 0) && Array.isArray(e.products) && e.products.length > 0
+  );
+
   const serverBaseline = historyData?.baseline && typeof historyData.baseline === "object"
     ? {
         ...session,
@@ -92,6 +97,7 @@ function resolveImmutableBaselineSession(session, historyData = null) {
 
   const candidate =
     serverBaseline ||
+    historyOriginal ||
     historyData?.originalSubmission ||
     localBase ||
     (Array.isArray(session?.baselineProducts) && session.baselineProducts.length > 0
@@ -1286,12 +1292,14 @@ function paintReviseView(focusEditor = false) {
         addedProducts: 0,
         removedProducts: 0,
         addedAddOns: 0,
+        removedAddOns: 0,
         baseCost: calc.totalCost,
         revisedCost: calc.totalCost,
         baseSales: calc.totalSales,
         revisedSales: calc.totalSales,
         costDelta: 0,
         salesDelta: 0,
+        salesAtBaseMarginDelta: 0,
         salesPreviewDelta: 0,
         notes: preservedNotes
       }
