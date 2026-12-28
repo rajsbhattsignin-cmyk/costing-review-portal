@@ -7,6 +7,8 @@ let revisionHistoryState = {
   packageId: "",
   activeKind: "received",
   activeRevisionId: "",
+  workingKind: "received",
+  workingId: "",
   previewKind: "",
   previewRevisionId: "",
   isEditing: false,
@@ -22,72 +24,6 @@ let revisionHistoryState = {
 };
 
 const HISTORY_DEDUPE_WINDOW_MS = 10000;
-
-function setRevisionHistoryState(patch = {}) {
-  revisionHistoryState = {
-    ...revisionHistoryState,
-    ...patch
-  };
-}
-
-function resolveHistoryReviewId() {
-  const fromState = String(revisionHistoryState?.reviewId || "").trim();
-  if (fromState) return fromState;
-  if (typeof activeSession !== "undefined" && activeSession?.reviewId) {
-    return String(activeSession.reviewId).trim();
-  }
-  if (typeof reviseDraftSession !== "undefined" && reviseDraftSession?.reviewId) {
-    return String(reviseDraftSession.reviewId).trim();
-  }
-  const hash = String(location?.hash || "").replace(/^#/, "");
-  const parts = hash.split("?")[0].split("/").filter(Boolean);
-  if ((parts[0] === "review" || parts[0] === "revise" || parts[0] === "preview") && parts[1]) {
-    return decodeURIComponent(parts[1]);
-  }
-  return "";
-}
-
-function openHistoryPreviewRoute(kind = "received", revisionId = "") {
-  const reviewId = resolveHistoryReviewId();
-  if (!reviewId) return;
-  const normalizedKind = typeof normalizeHistoryTargetKind === "function"
-    ? normalizeHistoryTargetKind(kind)
-    : String(kind || "received").toLowerCase();
-  const revId = normalizedKind === "received" ? "" : String(revisionId || "").trim();
-
-  if (typeof navigateToPreview === "function") {
-    navigateToPreview(reviewId, normalizedKind, revId);
-    return;
-  }
-
-  const params = new URLSearchParams({ kind: normalizedKind });
-  if (revId) params.set("rev", revId);
-  location.hash = `#/preview/${encodeURIComponent(reviewId)}?${params.toString()}`;
-}
-
-function openHistoryEditRoute(kind = "received", revisionId = "") {
-  const reviewId = resolveHistoryReviewId();
-  if (!reviewId) return;
-  const normalizedKind = typeof normalizeHistoryTargetKind === "function"
-    ? normalizeHistoryTargetKind(kind)
-    : String(kind || "received").toLowerCase();
-  const revId = normalizedKind === "received" ? "" : String(revisionId || "").trim();
-
-  if (typeof setPreviewEditHandoff === "function") {
-    setPreviewEditHandoff(reviewId, normalizedKind, revId);
-  }
-  if (normalizedKind === "draft") {
-    window.reviseLoadDraftOnEntry = true;
-    window.loadApprovedInReviseMode = false;
-  } else if (normalizedKind === "approved") {
-    window.loadApprovedInReviseMode = true;
-    window.reviseLoadDraftOnEntry = false;
-  } else {
-    window.reviseLoadDraftOnEntry = false;
-    window.loadApprovedInReviseMode = false;
-  }
-  location.hash = `#/revise/${encodeURIComponent(reviewId)}`;
-}
 
 function isApprovedRevisionEntry(entry) {
   const status = String(entry?.status || "").trim().toLowerCase();
@@ -219,6 +155,124 @@ function normalizeHistoryTargetKind(kind) {
   return "received";
 }
 
+function syncCycleStoreFromHistoryState(state) {
+  if (typeof setRevisionCycleState !== "function") return;
+  const pkgId = String(state.packageId || "").trim();
+  const filtered = filterEntriesForPackage(state.entries, pkgId);
+  const submitted = filtered.filter(e => !isOriginalSubmissionEntry(e));
+
+  let latestSubmitted = { kind: "received", revisionId: "" };
+  const explicitActiveId = String(state.activeRevisionId || "").trim();
+  const explicitActiveKind = normalizeHistoryTargetKind(state.activeKind);
+
+  if (submitted.length > 0) {
+    const match = explicitActiveId
+      ? submitted.find(e => String(e.revisionId || "").trim().toLowerCase() === explicitActiveId.toLowerCase())
+      : null;
+    const chosen = match || submitted[0];
+    latestSubmitted = {
+      kind: isApprovedRevisionEntry(chosen) ? "approved" : "revised",
+      revisionId: String(chosen.revisionId || "").trim()
+    };
+  } else if (explicitActiveKind === "approved") {
+    latestSubmitted = { kind: "approved", revisionId: "" };
+  }
+
+  const inspectionTarget = state.previewKind
+    ? {
+        kind: normalizeHistoryTargetKind(state.previewKind),
+        revisionId: String(state.previewRevisionId || "").trim()
+      }
+    : null;
+
+  const workingKind = normalizeHistoryTargetKind(state.workingKind || state.activeKind);
+  const workingId = String(state.workingId || (workingKind === "draft" ? (state.lastDraft?.draftId || "") : state.activeRevisionId) || "").trim();
+
+  setRevisionCycleState({
+    packageId: pkgId,
+    reviewId: String(state.reviewId || "").trim(),
+    open: Boolean(state.open),
+    baseline: state.baseline || null,
+    entries: filtered,
+    lastDraft: state.lastDraft || null,
+    isEditing: Boolean(state.isEditing),
+    latestSubmitted,
+    inspectionTarget,
+    workingBase: { kind: workingKind, revisionId: workingId }
+  });
+}
+
+function setRevisionHistoryState(patch = {}) {
+  revisionHistoryState = {
+    ...revisionHistoryState,
+    ...patch
+  };
+  syncCycleStoreFromHistoryState(revisionHistoryState);
+}
+
+function resolveHistoryReviewId() {
+  const fromState = String(revisionHistoryState?.reviewId || "").trim();
+  if (fromState) return fromState;
+  if (typeof activeSession !== "undefined" && activeSession?.reviewId) {
+    return String(activeSession.reviewId).trim();
+  }
+  if (typeof reviseDraftSession !== "undefined" && reviseDraftSession?.reviewId) {
+    return String(reviseDraftSession.reviewId).trim();
+  }
+  const hash = String(location?.hash || "").replace(/^#/, "");
+  const parts = hash.split("?")[0].split("/").filter(Boolean);
+  if ((parts[0] === "review" || parts[0] === "revise" || parts[0] === "preview") && parts[1]) {
+    return decodeURIComponent(parts[1]);
+  }
+  return "";
+}
+
+function openHistoryPreviewRoute(kind = "received", revisionId = "") {
+  const reviewId = resolveHistoryReviewId();
+  if (!reviewId) return;
+  const normalizedKind = normalizeHistoryTargetKind(kind);
+  const revId = normalizedKind === "received" ? "" : String(revisionId || "").trim();
+
+  if (typeof navigateToPreview === "function") {
+    navigateToPreview(reviewId, normalizedKind, revId);
+    return;
+  }
+
+  const params = new URLSearchParams({ kind: normalizedKind });
+  if (revId) params.set("rev", revId);
+  location.hash = `#/preview/${encodeURIComponent(reviewId)}?${params.toString()}`;
+}
+
+function openHistoryEditRoute(kind = "received", revisionId = "") {
+  const reviewId = resolveHistoryReviewId();
+  if (!reviewId) return;
+  const normalizedKind = normalizeHistoryTargetKind(kind);
+  const revId = normalizedKind === "received" ? "" : String(revisionId || "").trim();
+  const pkgId = String(revisionHistoryState?.packageId || "").trim();
+
+  if (typeof setPreviewEditHandoff === "function") {
+    setPreviewEditHandoff(reviewId, normalizedKind, revId);
+  }
+  if (window.PackageContext?.setWorkingSnapshot) {
+    const ctxKind = normalizedKind === "received" ? "baseline" : normalizedKind;
+    const ctxId = normalizedKind === "draft"
+      ? (revId || String(revisionHistoryState?.lastDraft?.draftId || `draft-${reviewId}`).trim())
+      : revId;
+    window.PackageContext.setWorkingSnapshot(reviewId, pkgId, ctxKind, ctxId);
+  }
+  if (normalizedKind === "draft") {
+    window.reviseLoadDraftOnEntry = true;
+    window.loadApprovedInReviseMode = false;
+  } else if (normalizedKind === "approved") {
+    window.loadApprovedInReviseMode = true;
+    window.reviseLoadDraftOnEntry = false;
+  } else {
+    window.reviseLoadDraftOnEntry = false;
+    window.loadApprovedInReviseMode = false;
+  }
+  location.hash = `#/revise/${encodeURIComponent(reviewId)}`;
+}
+
 function buildFourStateRowActions({
   kind,
   targetId = "",
@@ -247,27 +301,6 @@ function buildFourStateRowActions({
   `;
 }
 
-function resolveSelectedHistoryKey(state, submittedEntries, originalEntries, hasDraft, hasBaseline) {
-  const hasPreview = Boolean(state.previewKind);
-  const kind = hasPreview ? state.previewKind : (state.activeKind || "received");
-  const revId = hasPreview ? String(state.previewRevisionId || "").trim() : String(state.activeRevisionId || "").trim();
-
-  if (kind === "draft" && hasDraft) return "draft";
-  if (kind === "received" && hasBaseline) return "baseline";
-  if (revId) {
-    const match = submittedEntries.find(e => e.revisionId === revId);
-    if (match) return `rev:${match.revisionId}`;
-  }
-  if (kind === "approved") {
-    const match = submittedEntries.find(e => isApprovedRevisionEntry(e));
-    if (match) return `rev:${match.revisionId}`;
-  }
-  if (hasBaseline) return "baseline";
-  if (submittedEntries.length > 0) return `rev:${submittedEntries[0].revisionId}`;
-  if (originalEntries.length > 0) return `orig:${originalEntries[0].revisionId || "0"}`;
-  return "";
-}
-
 function describePreviewTarget(state, submittedEntries, baseline) {
   if (!state.previewKind || state.previewKind === "draft") return "";
   if (state.previewKind === "received") {
@@ -285,14 +318,27 @@ function describePreviewTarget(state, submittedEntries, baseline) {
   return "Snapshot";
 }
 
+function renderBadgePills(badges = []) {
+  if (!Array.isArray(badges) || !badges.length) return "";
+  return badges.map(b => {
+    const text = escapeHtml(b.text || "");
+    if (text === "Active") return `<span class="badge badge-revised">${text}</span>`;
+    if (text === "Draft") return `<span class="badge badge-draft">${text}</span>`;
+    if (text === "Viewing") return `<span class="badge badge-pending">${text}</span>`;
+    return `<span class="badge badge-baseline">${text}</span>`;
+  }).join(" ");
+}
+
 function renderSharedRevisionHistoryCard(mode = "review") {
   const st = revisionHistoryState;
   if (!st.open) return "";
 
+  syncCycleStoreFromHistoryState(st);
+  const cycleState = typeof getRevisionCycleState === "function" ? getRevisionCycleState() : null;
+
   const isRevise = mode === "revise";
   const pkgId = st.packageId || "";
   const filtered = filterEntriesForPackage(st.entries, pkgId);
-  const originalEntries = filtered.filter(e => isOriginalSubmissionEntry(e));
   const submittedEntries = filtered.filter(e => !isOriginalSubmissionEntry(e));
   const revNumberMap = buildRevisionNumberMap(submittedEntries);
 
@@ -303,13 +349,8 @@ function renderSharedRevisionHistoryCard(mode = "review") {
   const baseline = st.baseline || null;
 
   const hasPreview = Boolean(st.previewKind);
-  const selectedKey = resolveSelectedHistoryKey(
-    st,
-    submittedEntries,
-    originalEntries,
-    Boolean(draft),
-    Boolean(baseline)
-  );
+  const latestSubmittedId = String(cycleState?.latestSubmitted?.revisionId || "").trim();
+  const hasSubmitted = Boolean(latestSubmittedId);
 
   const isViewingLockedSnapshot = isRevise && hasPreview && st.previewKind !== "draft";
   const inspectBarHtml = isViewingLockedSnapshot
@@ -322,14 +363,17 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     : "";
 
   const rowStaticStyle = "cursor:default; pointer-events:auto;";
+  const workingKind = normalizeHistoryTargetKind(st.workingKind || st.activeKind);
+  const workingId = String(st.workingId || (workingKind === "draft" ? (draft?.draftId || "") : st.activeRevisionId) || "").trim();
 
   let draftRowHtml = "";
   if (draft) {
-    const rowKey = "draft";
-    const isSelected = selectedKey === rowKey;
-    const isViewingHere = hasPreview && isSelected;
-    const isEditingHere = !hasPreview && Boolean(st.isEditing) && isSelected;
-    const isActive = isSelected;
+    const draftId = String(draft.draftId || "").trim();
+    const isViewingHere = hasPreview && normalizeHistoryTargetKind(st.previewKind) === "draft";
+    const isEditingHere = !hasPreview && Boolean(st.isEditing) && workingKind === "draft" && (!workingId || !draftId || workingId === draftId);
+    const badges = typeof deriveHistoryBadges === "function"
+      ? deriveHistoryBadges(cycleState, { role: "draft", revisionId: draftId })
+      : [{ text: "Draft", tone: "gold" }];
 
     const onViewClick = "openHistoryPreviewRoute('draft', '')";
     const onEditClick = isRevise && typeof selectReviseTargetEdit === "function"
@@ -342,12 +386,12 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     draftRowHtml = `
       <div class="history-row history-row--draft" data-history-static="1" style="${rowStaticStyle}">
         <div style="min-width:0;">
-          <div class="item-title">Draft <span class="badge badge-draft">Unsent</span> ${isActive ? `<span class="badge badge-revised">Active</span>` : ""}</div>
+          <div class="item-title">Draft ${renderBadgePills(badges)}</div>
           <div class="item-sub">${escapeHtml(formatHistoryTimestampSafe(draft.savedAt))}${draft.notes ? ` · ${escapeHtml(draft.notes)}` : ""}</div>
         </div>
         <div>${buildFourStateRowActions({
           kind: "draft",
-          targetId: String(draft.draftId || ""),
+          targetId: draftId,
           isViewingHere,
           isEditingHere,
           onViewClick,
@@ -360,37 +404,40 @@ function renderSharedRevisionHistoryCard(mode = "review") {
 
   const historyRowsHtml = submittedEntries.length
     ? submittedEntries.map((entry, idx) => {
+        const entryId = String(entry.revisionId || "").trim();
         const isApprovedEntry = isApprovedRevisionEntry(entry);
         const entryKind = isApprovedEntry ? "approved" : "revised";
-        const rowKey = `rev:${entry.revisionId}`;
-        const isSelected = selectedKey === rowKey;
-        const isViewingHere = hasPreview && isSelected;
-        const isEditingHere = !hasPreview && Boolean(st.isEditing) && isSelected;
-        const isActive = isSelected;
+        const isLatest = hasSubmitted && entryId !== "" && entryId.toLowerCase() === latestSubmittedId.toLowerCase();
+        const isViewingHere = hasPreview && String(st.previewRevisionId || "").trim().toLowerCase() === entryId.toLowerCase();
+        const isEditingHere = !hasPreview && Boolean(st.isEditing) && workingKind !== "draft" && workingId.toLowerCase() === entryId.toLowerCase();
 
-        const statusBadge = isActive
-          ? `<span class="badge ${isApprovedEntry ? "badge-approved" : "badge-revised"}">Active</span>`
-          : (isApprovedEntry ? `<span class="badge badge-approved">Approved</span>` : "");
+        const badges = typeof deriveHistoryBadges === "function"
+          ? deriveHistoryBadges(cycleState, { role: "submitted", revisionId: entryId })
+          : (isLatest ? [{ text: "Active", tone: "teal" }] : []);
 
-        const revKey = String(entry.revisionId || "").trim() || `idx:${idx}`;
+        const extraPill = isApprovedEntry && !isLatest
+          ? `<span class="badge badge-approved">Approved</span>`
+          : "";
+
+        const revKey = entryId || `idx:${idx}`;
         const revNum = revNumberMap.get(revKey);
         const displayLabel = escapeHtml(formatRevisionDisplayLabel(entry, revNum));
 
-        const escapedId = escapeHtml(entry.revisionId);
+        const escapedId = escapeHtml(entryId);
         const onViewClick = `openHistoryPreviewRoute('${entryKind}', '${escapedId}')`;
         const onEditClick = isRevise && typeof selectReviseTargetEdit === "function"
           ? `selectReviseTargetEdit('${entryKind}', '${escapedId}')`
           : `openHistoryEditRoute('${entryKind}', '${escapedId}')`;
 
         return `
-          <div class="history-row" data-history-static="1" ${isActive ? 'aria-current="true"' : ""} style="${rowStaticStyle}">
+          <div class="history-row" data-history-static="1" ${isLatest ? 'aria-current="true"' : ""} style="${rowStaticStyle}">
             <div style="min-width:0;">
-              <div class="item-title">${displayLabel} ${statusBadge}</div>
+              <div class="item-title">${displayLabel} ${renderBadgePills(badges)} ${extraPill}</div>
               <div class="item-sub">${escapeHtml(formatHistoryTimestampSafe(entry.submittedAt))}${entry.summary?.headline ? ` · ${escapeHtml(entry.summary.headline)}` : ""}${entry.notes ? ` · ${escapeHtml(entry.notes)}` : ""}</div>
             </div>
             <div>${buildFourStateRowActions({
               kind: entryKind,
-              targetId: String(entry.revisionId || ""),
+              targetId: entryId,
               isViewingHere,
               isEditingHere,
               onViewClick,
@@ -403,11 +450,11 @@ function renderSharedRevisionHistoryCard(mode = "review") {
 
   let receivedRowHtml = "";
   if (baseline) {
-    const rowKey = "baseline";
-    const isSelected = selectedKey === rowKey;
-    const isViewingHere = hasPreview && isSelected;
-    const isEditingHere = !hasPreview && Boolean(st.isEditing) && isSelected;
-    const isActive = isSelected;
+    const isViewingHere = hasPreview && normalizeHistoryTargetKind(st.previewKind) === "received";
+    const isEditingHere = !hasPreview && Boolean(st.isEditing) && workingKind === "received";
+    const badges = typeof deriveHistoryBadges === "function"
+      ? deriveHistoryBadges(cycleState, { role: "baseline", revisionId: "" })
+      : [{ text: hasSubmitted ? "Locked" : "Active", tone: hasSubmitted ? "muted" : "teal" }];
 
     const onViewClick = "openHistoryPreviewRoute('received', '')";
     const onEditClick = isRevise && typeof selectReviseTargetEdit === "function"
@@ -415,9 +462,9 @@ function renderSharedRevisionHistoryCard(mode = "review") {
       : "openHistoryEditRoute('received', '')";
 
     receivedRowHtml = `
-      <div class="history-row history-row--baseline" data-history-static="1" ${isActive ? 'aria-current="true"' : ""} style="${rowStaticStyle}">
+      <div class="history-row history-row--baseline" data-history-static="1" ${!hasSubmitted ? 'aria-current="true"' : ""} style="${rowStaticStyle}">
         <div style="min-width:0;">
-          <div class="item-title">🔒 Baseline ${isActive ? `<span class="badge badge-revised">Active</span>` : `<span class="badge badge-baseline">Locked</span>`}</div>
+          <div class="item-title">🔒 Baseline ${renderBadgePills(badges)}</div>
           <div class="item-sub">${escapeHtml(formatHistoryTimestampSafe(baseline.sentAt))} · ${(baseline.products || []).length} items · ${escapeHtml(baseline.marginPercent ?? 18)}% margin</div>
         </div>
         <div>${buildFourStateRowActions({

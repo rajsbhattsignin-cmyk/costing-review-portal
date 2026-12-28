@@ -11,6 +11,18 @@ let reviewHistoryEntries = [];
 let reviewLastSavedDraft = null;
 let reviewHistoryLoadedId = null;
 let reviewLatestRevisionId = "";
+let reviewOriginalBaseline = null;
+
+function getAppPackageToken(session) {
+  if (!session) return "";
+  if (typeof getRevisionHistoryPackageToken === "function") {
+    return getRevisionHistoryPackageToken(session);
+  }
+  if (typeof getRevisePackageToken === "function") {
+    return getRevisePackageToken(session);
+  }
+  return String(session.packageId || session.PackageId || "").trim();
+}
 
 function hasOpenModal() {
   return Boolean(
@@ -258,12 +270,17 @@ async function deleteQueueReview(reviewId, ownerEstimatorId = "", assignedReview
 }
 
 function completeRevisionSubmissionToQueue() {
+  const pkgId = getAppPackageToken(activeSession);
+  if (activeSession?.reviewId && window.PackageContext?.clearWorkingSnapshotToActive) {
+    window.PackageContext.clearWorkingSnapshotToActive(activeSession.reviewId, pkgId);
+  }
   activeSession = null;
   reviseSeedSource = null;
   reviseLoadDraftOnEntry = false;
   loadApprovedInReviseMode = false;
   reviewHistoryLoadedId = null;
   reviewLatestRevisionId = "";
+  reviewOriginalBaseline = null;
   currentTab = "pending";
   if ((location.hash || "") === "#/queue") {
     renderQueue();
@@ -281,6 +298,7 @@ async function renderQueue() {
   reviewLastSavedDraft = null;
   reviewHistoryLoadedId = null;
   reviewLatestRevisionId = "";
+  reviewOriginalBaseline = null;
   closeApproveModal();
   const footer = document.getElementById("reviewFooter");
   if (footer) footer.style.display = "none";
@@ -365,34 +383,62 @@ function buildDisplaySessionFromLatestRevision(baseSession, latestEntry) {
   };
 }
 
-function syncReviewHistorySelection(session, entries, latestRevisionId) {
-  const latestSubmitted = resolveLatestSubmittedEntry(entries, latestRevisionId);
-  const approved = isSessionApproved(session);
-  const activeKind = latestSubmitted ? (approved ? "approved" : "revised") : (approved ? "approved" : "received");
-  const activeRevisionId = latestSubmitted ? String(latestSubmitted.revisionId || "").trim() : "";
+function syncReviewHistoryState(session, pkgId, opts = {}) {
+  const ctx = window.PackageContext?.syncActiveSnapshot
+    ? window.PackageContext.syncActiveSnapshot(
+        session.reviewId,
+        pkgId,
+        reviewHistoryEntries,
+        session,
+        reviewLatestRevisionId
+      )
+    : null;
 
   if (typeof setRevisionHistoryState === "function") {
-    setRevisionHistoryState({
-      activeKind,
-      activeRevisionId,
-      selectedKey: latestSubmitted ? `rev:${activeRevisionId}` : "baseline"
-    });
+    const payload = window.PackageContext?.buildRevisionHistoryStorePayload
+      ? window.PackageContext.buildRevisionHistoryStorePayload(ctx, {
+          open: reviewHistoryOpen,
+          entries: reviewHistoryEntries,
+          lastDraft: reviewLastSavedDraft,
+          baseline: reviewOriginalBaseline,
+          packageId: pkgId,
+          isEditing: false,
+          ...opts
+        })
+      : {
+          open: reviewHistoryOpen,
+          entries: reviewHistoryEntries,
+          lastDraft: reviewLastSavedDraft,
+          baseline: reviewOriginalBaseline,
+          packageId: pkgId,
+          activeKind: "baseline",
+          activeRevisionId: "",
+          isEditing: false
+        };
+    setRevisionHistoryState(payload);
   }
-  return latestSubmitted;
+  return ctx;
+}
+
+async function ensureReviewHistoryLoaded(session) {
+  if (!session || typeof fetchRevisionHistory !== "function") return;
+  if (reviewHistoryLoadedId === session.reviewId) return;
+  const pkgId = getAppPackageToken(session);
+  const historyData = await fetchRevisionHistory(session.reviewId, pkgId);
+  reviewHistoryEntries = historyData?.entries || [];
+  reviewLastSavedDraft = historyData?.lastDraft || null;
+  reviewLatestRevisionId = String(historyData?.latestRevisionId || "").trim();
+  reviewOriginalBaseline = historyData?.baseline || historyData?.originalSubmission || null;
+  reviewHistoryLoadedId = session.reviewId;
 }
 
 async function toggleReviewHistory() {
   if (!activeSession) return;
   reviewHistoryOpen = !reviewHistoryOpen;
-  if (reviewHistoryOpen && reviewHistoryLoadedId !== activeSession.reviewId && typeof fetchRevisionHistory === "function") {
-    const pkgId = typeof getRevisionHistoryPackageToken === "function"
-      ? getRevisionHistoryPackageToken(activeSession)
-      : "";
-    const data = await fetchRevisionHistory(activeSession.reviewId, pkgId);
-    reviewHistoryEntries = data?.entries || [];
-    reviewLastSavedDraft = data?.lastDraft || null;
-    reviewLatestRevisionId = String(data?.latestRevisionId || "").trim();
-    reviewHistoryLoadedId = activeSession.reviewId;
+  if (reviewHistoryOpen) {
+    try {
+      await ensureReviewHistoryLoaded(activeSession);
+    } catch {}
   }
   await renderReview(activeSession.reviewId, false);
 }
@@ -414,6 +460,7 @@ function openReviewHistoryPreview(kind = "received", revisionId = "") {
 
 function openReviewHistoryInRevise(revisionId = "") {
   if (!activeSession) return;
+  const pkgId = getAppPackageToken(activeSession);
   loadApprovedInReviseMode = true;
   reviseLoadDraftOnEntry = false;
   reviseSeedSource = null;
@@ -421,6 +468,10 @@ function openReviewHistoryInRevise(revisionId = "") {
     const found = reviewHistoryEntries.find(x => x.revisionId === revisionId);
     if (found) {
       reviseSeedSource = found;
+      if (window.PackageContext?.setWorkingSnapshot) {
+        const kind = isSessionApproved(found) ? "approved" : "revised";
+        window.PackageContext.setWorkingSnapshot(activeSession.reviewId, pkgId, kind, found.revisionId);
+      }
     }
   }
   location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
@@ -428,8 +479,14 @@ function openReviewHistoryInRevise(revisionId = "") {
 
 function openDraftInRevise() {
   if (!activeSession) return;
+  const pkgId = getAppPackageToken(activeSession);
+  const draftId = String(reviewLastSavedDraft?.draftId || `draft-${activeSession.reviewId}`).trim();
   reviseLoadDraftOnEntry = true;
   reviseSeedSource = null;
+  loadApprovedInReviseMode = false;
+  if (window.PackageContext?.setWorkingSnapshot) {
+    window.PackageContext.setWorkingSnapshot(activeSession.reviewId, pkgId, "draft", draftId);
+  }
   location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
 }
 
@@ -443,11 +500,15 @@ function openHistoryEntryInRevise(revisionId = "") {
 
 async function discardSavedDraftFromReview() {
   if (!activeSession) return;
+  const pkgId = getAppPackageToken(activeSession);
   if (typeof clearLastRevisionDraft === "function") {
     await clearLastRevisionDraft(activeSession);
   }
   reviewLastSavedDraft = null;
   reviewHistoryLoadedId = null;
+  if (window.PackageContext?.clearWorkingSnapshotToActive) {
+    window.PackageContext.clearWorkingSnapshotToActive(activeSession.reviewId, pkgId);
+  }
   showToast("Draft discarded.");
   await renderReview(activeSession.reviewId, false);
 }
@@ -468,6 +529,7 @@ async function renderReview(reviewId, reloadFromServer = true) {
   if (reloadFromServer || !activeSession || activeSession.reviewId !== reviewId) {
     reviewHistoryLoadedId = null;
     reviewLatestRevisionId = "";
+    reviewOriginalBaseline = null;
     root.innerHTML = `<div class="empty-state">Loading estimate review...</div>`;
     try {
       activeSession = await fetchReview(reviewId);
@@ -482,20 +544,15 @@ async function renderReview(reviewId, reloadFromServer = true) {
     return;
   }
 
-  if (reviewHistoryLoadedId !== activeSession.reviewId && typeof fetchRevisionHistory === "function") {
-    try {
-      const pkgId = typeof getRevisionHistoryPackageToken === "function"
-        ? getRevisionHistoryPackageToken(activeSession)
-        : "";
-      const historyData = await fetchRevisionHistory(activeSession.reviewId, pkgId);
-      reviewHistoryEntries = historyData?.entries || [];
-      reviewLastSavedDraft = historyData?.lastDraft || null;
-      reviewLatestRevisionId = String(historyData?.latestRevisionId || "").trim();
-      reviewHistoryLoadedId = activeSession.reviewId;
-    } catch {}
-  }
+  try {
+    await ensureReviewHistoryLoaded(activeSession);
+  } catch {}
 
-  const latestSubmitted = syncReviewHistorySelection(activeSession, reviewHistoryEntries, reviewLatestRevisionId);
+  const pkgId = getAppPackageToken(activeSession);
+  const ctx = syncReviewHistoryState(activeSession, pkgId);
+  const latestSubmitted = ctx?.activeSnapshot?.kind !== "baseline"
+    ? resolveLatestSubmittedEntry(reviewHistoryEntries, ctx?.activeSnapshot?.id || reviewLatestRevisionId)
+    : null;
   const displaySession = buildDisplaySessionFromLatestRevision(activeSession, latestSubmitted);
 
   syncHeaderBreadcrumb("review", displaySession);

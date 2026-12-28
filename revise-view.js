@@ -25,6 +25,13 @@ let reviseSelectionState = {
 
 const REVISE_DEDUPE_WINDOW_MS = 10000;
 
+function getRevisePkgToken(session) {
+  if (!session) return "";
+  if (typeof getRevisePackageToken === "function") return getRevisePackageToken(session);
+  if (typeof getRevisionHistoryPackageToken === "function") return getRevisionHistoryPackageToken(session);
+  return String(session.packageId || session.PackageId || "").trim();
+}
+
 function deepFreeze(obj, seen = new WeakSet()) {
   if (!obj || typeof obj !== "object" || seen.has(obj)) return obj;
   seen.add(obj);
@@ -107,7 +114,7 @@ function dedupeReviseHistoryEntries(entries) {
 }
 
 function resolveImmutableBaselineSession(session, historyData = null) {
-  const pkgId = typeof getRevisePackageToken === "function" ? getRevisePackageToken(session) : "";
+  const pkgId = getRevisePkgToken(session);
   const localBase = typeof loadOriginalBaselineLocal === "function"
     ? loadOriginalBaselineLocal(session?.reviewId || "", pkgId)
     : null;
@@ -197,6 +204,7 @@ function normalizeReviseTargetKind(kind) {
 function selectReviseTargetEdit(kind, revisionId = "") {
   const normalizedKind = normalizeReviseTargetKind(kind);
   const revId = normalizedKind === "received" ? "" : String(revisionId || "").trim();
+  const pkgId = getRevisePkgToken(activeSession);
 
   if (
     reviseSelectionState.mode === "edit" &&
@@ -212,6 +220,9 @@ function selectReviseTargetEdit(kind, revisionId = "") {
     reviseLoadedSourceKind = "received";
     reviseLoadedRevisionId = "";
     reviseDraftWarning = "";
+    if (activeSession?.reviewId && window.PackageContext?.setWorkingSnapshot) {
+      window.PackageContext.setWorkingSnapshot(activeSession.reviewId, pkgId, "baseline", "");
+    }
   } else if (normalizedKind === "draft") {
     if (!reviseLastSavedDraft || !reviseDraftSession) return;
     reviseDraftSession.marginPercent = reviseLastSavedDraft.marginPercent ?? reviseDraftSession.marginPercent;
@@ -230,6 +241,9 @@ function selectReviseTargetEdit(kind, revisionId = "") {
     reviseLoadedSourceKind = "draft";
     reviseLoadedRevisionId = reviseLastSavedDraft.draftId || "";
     reviseDraftWarning = getDraftStalenessWarning(reviseLastSavedDraft, reviseHistoryEntries);
+    if (activeSession?.reviewId && window.PackageContext?.setWorkingSnapshot) {
+      window.PackageContext.setWorkingSnapshot(activeSession.reviewId, pkgId, "draft", reviseLoadedRevisionId);
+    }
   } else {
     const entry = reviseHistoryEntries.find(x => String(x?.revisionId || "") === revId);
     if (!entry || !reviseDraftSession) return;
@@ -245,6 +259,9 @@ function selectReviseTargetEdit(kind, revisionId = "") {
     reviseLoadedSourceKind = isApprovedHistoryEntry(entry) ? "approved" : "revised";
     reviseLoadedRevisionId = entry.revisionId || "";
     reviseDraftWarning = "";
+    if (activeSession?.reviewId && window.PackageContext?.setWorkingSnapshot) {
+      window.PackageContext.setWorkingSnapshot(activeSession.reviewId, pkgId, reviseLoadedSourceKind, reviseLoadedRevisionId);
+    }
   }
 
   reviseSelectionState = {
@@ -274,9 +291,13 @@ function getReviseButtonStates() {
 
 function openReviseView() {
   if (!activeSession) return;
+  const pkgId = getRevisePkgToken(activeSession);
   loadApprovedInReviseMode = typeof isSessionApproved === "function" ? isSessionApproved(activeSession) : false;
   reviseSeedSource = null;
   reviseLoadDraftOnEntry = false;
+  if (window.PackageContext?.clearWorkingSnapshotToActive) {
+    window.PackageContext.clearWorkingSnapshotToActive(activeSession.reviewId, pkgId);
+  }
   location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
 }
 
@@ -696,6 +717,11 @@ async function confirmAndSubmitRevision() {
     reviseSectionNotesOpen = false;
     revisePendingPayload = null;
 
+    const pkgId = getRevisePkgToken(session);
+    if (window.PackageContext?.clearWorkingSnapshotToActive) {
+      window.PackageContext.clearWorkingSnapshotToActive(session.reviewId, pkgId);
+    }
+
     showToast("Revision sent to app notification panel!");
     if (typeof completeRevisionSubmissionToQueue === "function") {
       completeRevisionSubmissionToQueue();
@@ -772,6 +798,7 @@ function openCancelReviseModal() {
 
 async function discardReviseAndReturnToReview() {
   if (!activeSession) return;
+  const pkgId = getRevisePkgToken(activeSession);
   closeCancelReviseModal();
   if (typeof clearLastRevisionDraft === "function") {
     await clearLastRevisionDraft(activeSession);
@@ -781,6 +808,9 @@ async function discardReviseAndReturnToReview() {
   reviseDraftSession = reviseBaseline ? cloneReviseSession(reviseBaseline) : null;
   reviseActiveEditKey = null;
   reviseSelectionState = { mode: "edit", targetKind: "received", targetId: "" };
+  if (window.PackageContext?.clearWorkingSnapshotToActive) {
+    window.PackageContext.clearWorkingSnapshotToActive(activeSession.reviewId, pkgId);
+  }
   location.hash = `#/review/${encodeURIComponent(activeSession.reviewId)}`;
 }
 
@@ -791,9 +821,7 @@ async function saveReviseAndReturnToReview() {
     revisedMarginPercent: reviseDraftSession.marginPercent
   });
   if (hasSaveableRevisionChanges(diff, breakdown.combinedNotes)) {
-    const pkgId = typeof getRevisePackageToken === "function"
-      ? (getRevisePackageToken(activeSession) || getRevisePackageToken(reviseBaseline))
-      : "";
+    const pkgId = getRevisePkgToken(activeSession) || getRevisePkgToken(reviseBaseline);
     reviseLastSavedDraft = await saveLastRevisionDraft(
       activeSession,
       reviseBaseline,
@@ -806,6 +834,14 @@ async function saveReviseAndReturnToReview() {
         incExcNote: breakdown.incExcNote
       }
     );
+    if (window.PackageContext?.setWorkingSnapshot) {
+      window.PackageContext.setWorkingSnapshot(
+        activeSession.reviewId,
+        pkgId,
+        "draft",
+        reviseLastSavedDraft?.draftId || `draft-${activeSession.reviewId}`
+      );
+    }
     showToast("Saved draft (local + backup).");
   }
   closeCancelReviseModal();
@@ -875,12 +911,16 @@ function hasSaveableRevisionChanges(diff, notes) {
 
 function revertReviseDraftToBaseline() {
   if (!reviseBaseline) return;
+  const pkgId = getRevisePkgToken(activeSession);
   reviseDraftSession = cloneReviseSession(reviseBaseline);
   reviseActiveEditKey = null;
   reviseLoadedSourceKind = "received";
   reviseLoadedRevisionId = "";
   reviseDraftWarning = "";
   reviseSelectionState = { mode: "edit", targetKind: "received", targetId: "" };
+  if (activeSession?.reviewId && window.PackageContext?.setWorkingSnapshot) {
+    window.PackageContext.setWorkingSnapshot(activeSession.reviewId, pkgId, "baseline", "");
+  }
   showToast("Reverted draft back to original quote.");
   paintReviseView(false);
 }
@@ -921,9 +961,7 @@ async function saveReviseDraftAction() {
     showToast("No changes to save.");
     return;
   }
-  const pkgId = typeof getRevisePackageToken === "function"
-    ? (getRevisePackageToken(activeSession) || getRevisePackageToken(reviseBaseline))
-    : "";
+  const pkgId = getRevisePkgToken(activeSession) || getRevisePkgToken(reviseBaseline);
   reviseLastSavedDraft = await saveLastRevisionDraft(
     activeSession,
     reviseBaseline,
@@ -936,6 +974,14 @@ async function saveReviseDraftAction() {
       incExcNote: breakdown.incExcNote
     }
   );
+  if (window.PackageContext?.setWorkingSnapshot) {
+    window.PackageContext.setWorkingSnapshot(
+      activeSession.reviewId,
+      pkgId,
+      "draft",
+      reviseLastSavedDraft?.draftId || `draft-${activeSession.reviewId}`
+    );
+  }
   reviseDraftWarning = getDraftStalenessWarning(reviseLastSavedDraft, reviseHistoryEntries);
   reviseDraftNoticeDismissed = false;
   showToast("Saved draft (local + backup).");
@@ -944,6 +990,7 @@ async function saveReviseDraftAction() {
 
 async function discardSavedDraftInRevise() {
   if (!activeSession) return;
+  const pkgId = getRevisePkgToken(activeSession);
   if (typeof clearLastRevisionDraft === "function") {
     await clearLastRevisionDraft(activeSession);
   }
@@ -951,14 +998,15 @@ async function discardSavedDraftInRevise() {
   reviseDraftWarning = "";
   reviseDraftNoticeDismissed = false;
   reviseDraftSession = reviseBaseline ? cloneReviseSession(reviseBaseline) : null;
-  const latestSubmitted = reviseHistoryEntries.find(e => !isReviseOriginalEntry(e));
-  reviseLoadedSourceKind = latestSubmitted && isApprovedHistoryEntry(latestSubmitted)
-    ? "approved"
-    : (latestSubmitted ? "revised" : "received");
-  reviseLoadedRevisionId = latestSubmitted?.revisionId || "";
+  const ctx = window.PackageContext?.clearWorkingSnapshotToActive
+    ? window.PackageContext.clearWorkingSnapshotToActive(activeSession.reviewId, pkgId)
+    : null;
+  const activeSnap = ctx?.activeSnapshot || { kind: "baseline", id: "" };
+  reviseLoadedSourceKind = activeSnap.kind === "baseline" ? "received" : activeSnap.kind;
+  reviseLoadedRevisionId = activeSnap.id || "";
   reviseSelectionState = {
     mode: "edit",
-    targetKind: reviseLoadedSourceKind,
+    targetKind: normalizeReviseTargetKind(reviseLoadedSourceKind),
     targetId: reviseLoadedRevisionId
   };
   showToast("Draft discarded.");
@@ -1041,21 +1089,36 @@ function buildReviseHtml(session, calc, expandedIds, diff, currentNotes = "") {
 
   const pkgId = typeof getRevisionHistoryPackageToken === "function"
     ? getRevisionHistoryPackageToken(session)
-    : (typeof getRevisePackageToken === "function" ? getRevisePackageToken(session) : "");
+    : getRevisePkgToken(session);
+
+  const dedupedEntries = dedupeReviseHistoryEntries(reviseHistoryEntries);
+  const ctx = window.PackageContext?.syncActiveSnapshot
+    ? window.PackageContext.syncActiveSnapshot(session.reviewId, pkgId, dedupedEntries, session)
+    : null;
 
   if (typeof setRevisionHistoryState === "function") {
-    setRevisionHistoryState({
-      open: reviseHistoryOpen,
-      entries: dedupeReviseHistoryEntries(reviseHistoryEntries),
-      lastDraft: reviseLastSavedDraft,
-      baseline: reviseBaseline,
-      packageId: pkgId,
-      activeKind: reviseLoadedSourceKind,
-      activeRevisionId: reviseLoadedRevisionId,
-      previewKind: "",
-      previewRevisionId: "",
-      isEditing: isEditingCurrent
-    });
+    const payload = window.PackageContext?.buildRevisionHistoryStorePayload
+      ? window.PackageContext.buildRevisionHistoryStorePayload(ctx, {
+          open: reviseHistoryOpen,
+          entries: dedupedEntries,
+          lastDraft: reviseLastSavedDraft,
+          baseline: reviseBaseline,
+          packageId: pkgId,
+          isEditing: isEditingCurrent
+        })
+      : {
+          open: reviseHistoryOpen,
+          entries: dedupedEntries,
+          lastDraft: reviseLastSavedDraft,
+          baseline: reviseBaseline,
+          packageId: pkgId,
+          activeKind: ctx?.activeSnapshot?.kind || "baseline",
+          activeRevisionId: ctx?.activeSnapshot?.id || "",
+          previewKind: "",
+          previewRevisionId: "",
+          isEditing: isEditingCurrent
+        };
+    setRevisionHistoryState(payload);
   }
 
   const rawHistoryCardHtml = typeof renderSharedRevisionHistoryCard === "function"
@@ -1404,7 +1467,7 @@ async function renderRevise(reviewId) {
       return;
     }
 
-    const pkgId = typeof getRevisePackageToken === "function" ? getRevisePackageToken(activeSession) : "";
+    const pkgId = getRevisePkgToken(activeSession);
     const historyData = await fetchRevisionHistory(reviewId, pkgId);
     reviseHistoryEntries = dedupeReviseHistoryEntries(historyData.entries || []);
     reviseLastSavedDraft = historyData.lastDraft || null;
@@ -1418,11 +1481,17 @@ async function renderRevise(reviewId) {
     reviseSectionNotesText = "";
     reviseDraftNoticeDismissed = false;
 
+    const ctx = window.PackageContext?.syncActiveSnapshot
+      ? window.PackageContext.syncActiveSnapshot(
+          reviewId,
+          pkgId,
+          reviseHistoryEntries,
+          activeSession,
+          historyData?.latestRevisionId || ""
+        )
+      : null;
+
     const latestSubmittedEntry = reviseHistoryEntries.find(e => !isReviseOriginalEntry(e));
-    reviseLoadedSourceKind = latestSubmittedEntry
-      ? (isApprovedHistoryEntry(latestSubmittedEntry) ? "approved" : "revised")
-      : "received";
-    reviseLoadedRevisionId = String(historyData?.latestRevisionId || latestSubmittedEntry?.revisionId || "").trim();
 
     closeConfirmRevisionModal();
     closeCancelReviseModal();
@@ -1430,7 +1499,11 @@ async function renderRevise(reviewId) {
     const explicitSeed = (typeof reviseSeedSource !== "undefined" && reviseSeedSource) ? reviseSeedSource : null;
     reviseSeedSource = null;
 
-    const shouldLoadDraft = Boolean(typeof reviseLoadDraftOnEntry !== "undefined" && reviseLoadDraftOnEntry && reviseLastSavedDraft);
+    const workingKind = String(ctx?.workingSnapshot?.kind || "").trim().toLowerCase();
+    const shouldLoadDraft = Boolean(
+      reviseLastSavedDraft &&
+      ((typeof reviseLoadDraftOnEntry !== "undefined" && reviseLoadDraftOnEntry) || workingKind === "draft")
+    );
     reviseLoadDraftOnEntry = false;
 
     const isApprovedPackage = typeof isSessionApproved === "function" && isSessionApproved(activeSession);
@@ -1456,6 +1529,9 @@ async function renderRevise(reviewId) {
       });
       reviseLoadedSourceKind = "draft";
       reviseLoadedRevisionId = reviseLastSavedDraft.draftId || "";
+      if (window.PackageContext?.setWorkingSnapshot) {
+        window.PackageContext.setWorkingSnapshot(reviewId, pkgId, "draft", reviseLoadedRevisionId);
+      }
     } else if (approvedSource && Array.isArray(approvedSource.products) && approvedSource.products.length > 0) {
       reviseDraftSession = cloneReviseSession({
         ...reviseDraftSession,
@@ -1478,6 +1554,9 @@ async function renderRevise(reviewId) {
       });
       reviseLoadedSourceKind = isApprovedHistoryEntry(latestSubmittedEntry) ? "approved" : "revised";
       reviseLoadedRevisionId = latestSubmittedEntry.revisionId || "";
+    } else {
+      reviseLoadedSourceKind = "received";
+      reviseLoadedRevisionId = "";
     }
 
     reviseSelectionState = {
