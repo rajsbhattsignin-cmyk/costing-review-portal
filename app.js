@@ -22,7 +22,6 @@ function hasOpenModal() {
 function hasUnsavedReviseDraft() {
   const hash = (location.hash || "#/queue").replace(/^#/, "");
   if (!hash.startsWith("/revise/")) return false;
-  if (typeof revisePreviewSnapshot !== "undefined" && revisePreviewSnapshot) return false;
   if (
     typeof reviseBaseline === "undefined" ||
     typeof reviseDraftSession === "undefined" ||
@@ -62,7 +61,7 @@ function syncHeaderBreadcrumb(mode = "queue", session = null) {
     btnEl.style.cursor = blocked ? "not-allowed" : "pointer";
   }
 
-  if ((mode === "revise" || mode === "review") && session) {
+  if ((mode === "revise" || mode === "review" || mode === "preview") && session) {
     const name = session.projectName || session.reviewId || "";
     const meta = formatEstimateHeaderSubtitle(session);
     if (titleEl) titleEl.textContent = name ? `← ${name}` : "←";
@@ -73,7 +72,7 @@ function syncHeaderBreadcrumb(mode = "queue", session = null) {
     if (btnEl) {
       btnEl.title = blocked
         ? "Close open modal or draft before navigating back"
-        : (mode === "revise" ? "Back to Review" : "Back to Estimates");
+        : (mode === "revise" || mode === "preview" ? "Back to Review" : "Back to Estimates");
     }
     document.title = name ? `${name} — PROJECT ESTIMATE REVIEW` : "PROJECT ESTIMATE REVIEW";
     return;
@@ -95,7 +94,7 @@ function handleHeaderBreadcrumbClick() {
   }
 
   const hash = (location.hash || "#/queue").replace(/^#/, "");
-  const parts = hash.split("/").filter(Boolean);
+  const parts = hash.split("?")[0].split("/").filter(Boolean);
 
   if (parts[0] === "revise" && parts[1]) {
     const reviewId = decodeURIComponent(parts[1]);
@@ -107,6 +106,12 @@ function handleHeaderBreadcrumbClick() {
       }
       return;
     }
+    location.hash = `#/review/${encodeURIComponent(reviewId)}`;
+    return;
+  }
+
+  if (parts[0] === "preview" && parts[1]) {
+    const reviewId = decodeURIComponent(parts[1]);
     location.hash = `#/review/${encodeURIComponent(reviewId)}`;
     return;
   }
@@ -325,19 +330,19 @@ async function toggleReviewHistory() {
   await renderReview(activeSession.reviewId, false);
 }
 
-function openReviewHistoryPreview(kind = "received") {
+function openReviewHistoryPreview(kind = "received", revisionId = "") {
   if (!activeSession) return;
-  if (kind === "received") {
-    loadApprovedInReviseMode = false;
-    reviseSeedSource = null;
-    reviseLoadDraftOnEntry = false;
-    if (typeof revisePreviewSnapshot !== "undefined") {
-      revisePreviewSnapshot = null;
-    }
-    location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
+  if (typeof openHistoryPreviewRoute === "function") {
+    openHistoryPreviewRoute(kind, revisionId);
     return;
   }
-  openReviewHistoryInRevise("");
+  if (typeof navigateToPreview === "function") {
+    navigateToPreview(activeSession.reviewId, kind, revisionId);
+    return;
+  }
+  const params = new URLSearchParams({ kind: String(kind || "received") });
+  if (revisionId && kind !== "received") params.set("rev", String(revisionId));
+  location.hash = `#/preview/${encodeURIComponent(activeSession.reviewId)}?${params.toString()}`;
 }
 
 function openReviewHistoryInRevise(revisionId = "") {
@@ -345,9 +350,6 @@ function openReviewHistoryInRevise(revisionId = "") {
   loadApprovedInReviseMode = true;
   reviseLoadDraftOnEntry = false;
   reviseSeedSource = null;
-  if (typeof revisePreviewSnapshot !== "undefined") {
-    revisePreviewSnapshot = null;
-  }
   if (revisionId && Array.isArray(reviewHistoryEntries)) {
     const found = reviewHistoryEntries.find(x => x.revisionId === revisionId);
     if (found) {
@@ -361,9 +363,6 @@ function openDraftInRevise() {
   if (!activeSession) return;
   reviseLoadDraftOnEntry = true;
   reviseSeedSource = null;
-  if (typeof revisePreviewSnapshot !== "undefined") {
-    revisePreviewSnapshot = null;
-  }
   location.hash = `#/revise/${encodeURIComponent(activeSession.reviewId)}`;
 }
 
@@ -565,8 +564,16 @@ async function render() {
   }
 
   const hash = (location.hash || "#/queue").replace(/^#/, "");
-  const parts = hash.split("/").filter(Boolean);
-  if (parts[0] === "revise" && parts[1]) {
+  const parsedPreview = typeof parsePreviewHash === "function" ? parsePreviewHash(location.hash) : null;
+  if (parsedPreview && typeof renderPreview === "function") {
+    await renderPreview(parsedPreview.reviewId, parsedPreview);
+    return;
+  }
+
+  const parts = hash.split("?")[0].split("/").filter(Boolean);
+  if (parts[0] === "preview" && parts[1] && typeof renderPreview === "function") {
+    await renderPreview(decodeURIComponent(parts[1]));
+  } else if (parts[0] === "revise" && parts[1]) {
     await renderRevise(decodeURIComponent(parts[1]));
   } else if (parts[0] === "review" && parts[1]) {
     await renderReview(decodeURIComponent(parts[1]));
