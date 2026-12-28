@@ -3,6 +3,7 @@ let revisionHistoryState = {
   entries: [],
   lastDraft: null,
   baseline: null,
+  reviewId: "",
   packageId: "",
   activeKind: "received",
   activeRevisionId: "",
@@ -27,6 +28,65 @@ function setRevisionHistoryState(patch = {}) {
     ...revisionHistoryState,
     ...patch
   };
+}
+
+function resolveHistoryReviewId() {
+  const fromState = String(revisionHistoryState?.reviewId || "").trim();
+  if (fromState) return fromState;
+  if (typeof activeSession !== "undefined" && activeSession?.reviewId) {
+    return String(activeSession.reviewId).trim();
+  }
+  if (typeof reviseDraftSession !== "undefined" && reviseDraftSession?.reviewId) {
+    return String(reviseDraftSession.reviewId).trim();
+  }
+  const hash = String(location?.hash || "").replace(/^#/, "");
+  const parts = hash.split("?")[0].split("/").filter(Boolean);
+  if ((parts[0] === "review" || parts[0] === "revise" || parts[0] === "preview") && parts[1]) {
+    return decodeURIComponent(parts[1]);
+  }
+  return "";
+}
+
+function openHistoryPreviewRoute(kind = "received", revisionId = "") {
+  const reviewId = resolveHistoryReviewId();
+  if (!reviewId) return;
+  const normalizedKind = typeof normalizeHistoryTargetKind === "function"
+    ? normalizeHistoryTargetKind(kind)
+    : String(kind || "received").toLowerCase();
+  const revId = normalizedKind === "received" ? "" : String(revisionId || "").trim();
+
+  if (typeof navigateToPreview === "function") {
+    navigateToPreview(reviewId, normalizedKind, revId);
+    return;
+  }
+
+  const params = new URLSearchParams({ kind: normalizedKind });
+  if (revId) params.set("rev", revId);
+  location.hash = `#/preview/${encodeURIComponent(reviewId)}?${params.toString()}`;
+}
+
+function openHistoryEditRoute(kind = "received", revisionId = "") {
+  const reviewId = resolveHistoryReviewId();
+  if (!reviewId) return;
+  const normalizedKind = typeof normalizeHistoryTargetKind === "function"
+    ? normalizeHistoryTargetKind(kind)
+    : String(kind || "received").toLowerCase();
+  const revId = normalizedKind === "received" ? "" : String(revisionId || "").trim();
+
+  if (typeof setPreviewEditHandoff === "function") {
+    setPreviewEditHandoff(reviewId, normalizedKind, revId);
+  }
+  if (normalizedKind === "draft") {
+    window.reviseLoadDraftOnEntry = true;
+    window.loadApprovedInReviseMode = false;
+  } else if (normalizedKind === "approved") {
+    window.loadApprovedInReviseMode = true;
+    window.reviseLoadDraftOnEntry = false;
+  } else {
+    window.reviseLoadDraftOnEntry = false;
+    window.loadApprovedInReviseMode = false;
+  }
+  location.hash = `#/revise/${encodeURIComponent(reviewId)}`;
 }
 
 function isApprovedRevisionEntry(entry) {
@@ -72,7 +132,7 @@ function formatRevisionDisplayLabel(entry, revNumber = null) {
     return `Revision #${Number(revNumber)}`;
   }
   if (Number.isFinite(Number(entry?.revisionNumber)) && Number(entry.revisionNumber) > 0) {
-    return `Revision #${Number(entry.revisionNumber)}`;
+    return `Revision #${entry.revisionNumber}`;
   }
   return entry?.revisionId || "Revision";
 }
@@ -256,14 +316,13 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     ? `
       <div class="history-inspect-bar">
         <span class="sub" style="color:var(--blue-soft); font-weight:600;">Viewing ${escapeHtml(describePreviewTarget(st, submittedEntries, baseline))}</span>
-        <button type="button" class="btn btn-revise" onclick="loadPreviewIntoDraft()">Edit</button>
+        <button type="button" class="btn btn-revise" onclick="openHistoryEditRoute('${escapeHtml(st.previewKind)}', '${escapeHtml(st.previewRevisionId || "")}')">Edit</button>
       </div>
     `
     : "";
 
   const rowStaticStyle = "cursor:default; pointer-events:auto;";
 
-  // Draft row (non-clickable container; buttons only; no row hover/selection feedback)
   let draftRowHtml = "";
   if (draft) {
     const rowKey = "draft";
@@ -272,12 +331,10 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     const isEditingHere = !hasPreview && Boolean(st.isEditing) && isSelected;
     const isActive = isSelected;
 
-    const onViewClick = isRevise
-      ? "selectReviseTargetView('draft', '')"
-      : "openReviewHistoryPreview('draft', '')";
-    const onEditClick = isRevise
+    const onViewClick = "openHistoryPreviewRoute('draft', '')";
+    const onEditClick = isRevise && typeof selectReviseTargetEdit === "function"
       ? "selectReviseTargetEdit('draft', '')"
-      : "resumeDraftInRevise()";
+      : "openHistoryEditRoute('draft', '')";
     const extraButtonsHtml = isRevise
       ? ""
       : `<button type="button" class="btn btn-reject" onclick="discardSavedDraftFromReview()">Discard</button>`;
@@ -301,7 +358,6 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     `;
   }
 
-  // Submitted revision rows (non-clickable container; buttons only; no row hover/selection feedback)
   const historyRowsHtml = submittedEntries.length
     ? submittedEntries.map((entry, idx) => {
         const isApprovedEntry = isApprovedRevisionEntry(entry);
@@ -321,12 +377,10 @@ function renderSharedRevisionHistoryCard(mode = "review") {
         const displayLabel = escapeHtml(formatRevisionDisplayLabel(entry, revNum));
 
         const escapedId = escapeHtml(entry.revisionId);
-        const onViewClick = isRevise
-          ? `selectReviseTargetView('${entryKind}', '${escapedId}')`
-          : `openReviewHistoryPreview('${entryKind}', '${escapedId}')`;
-        const onEditClick = isRevise
+        const onViewClick = `openHistoryPreviewRoute('${entryKind}', '${escapedId}')`;
+        const onEditClick = isRevise && typeof selectReviseTargetEdit === "function"
           ? `selectReviseTargetEdit('${entryKind}', '${escapedId}')`
-          : `openHistoryEntryInRevise('${escapedId}')`;
+          : `openHistoryEditRoute('${entryKind}', '${escapedId}')`;
 
         return `
           <div class="history-row" data-history-static="1" ${isActive ? 'aria-current="true"' : ""} style="${rowStaticStyle}">
@@ -347,7 +401,6 @@ function renderSharedRevisionHistoryCard(mode = "review") {
       }).join("")
     : `<div class="sub" style="padding:6px 2px;">No submitted revisions yet.</div>`;
 
-  // Immutable baseline row (non-clickable container; buttons only; no row hover/selection feedback)
   let receivedRowHtml = "";
   if (baseline) {
     const rowKey = "baseline";
@@ -356,12 +409,10 @@ function renderSharedRevisionHistoryCard(mode = "review") {
     const isEditingHere = !hasPreview && Boolean(st.isEditing) && isSelected;
     const isActive = isSelected;
 
-    const onViewClick = isRevise
-      ? "selectReviseTargetView('received', '')"
-      : "openReviewHistoryPreview('received', '')";
-    const onEditClick = isRevise
+    const onViewClick = "openHistoryPreviewRoute('received', '')";
+    const onEditClick = isRevise && typeof selectReviseTargetEdit === "function"
       ? "selectReviseTargetEdit('received', '')"
-      : "openReviewOpenReviseFromBaseline()";
+      : "openHistoryEditRoute('received', '')";
 
     receivedRowHtml = `
       <div class="history-row history-row--baseline" data-history-static="1" ${isActive ? 'aria-current="true"' : ""} style="${rowStaticStyle}">
