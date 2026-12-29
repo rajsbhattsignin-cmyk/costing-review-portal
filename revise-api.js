@@ -547,7 +547,6 @@ async function clearLastRevisionDraft(session) {
 async function fetchRevisionHistory(reviewId, packageId = "") {
   const localHistory = packageId ? loadRevisionHistoryLocal(reviewId, packageId) : [];
   const localLastDraft = packageId ? loadLastSavedRevisionDraft(reviewId, packageId) : null;
-  let localBaseline = packageId ? loadOriginalBaselineLocal(reviewId, packageId) : null;
 
   try {
     const qs = new URLSearchParams({ reviewId });
@@ -557,33 +556,32 @@ async function fetchRevisionHistory(reviewId, packageId = "") {
     });
     if (res.status === 401 && typeof handleAuthFailure === "function") {
       handleAuthFailure(401);
-      return { entries: localHistory, lastDraft: localLastDraft, originalSubmission: localBaseline };
+      return { entries: localHistory, lastDraft: localLastDraft, baseline: null, originalSubmission: null };
     }
     if (res.ok) {
       const data = await res.json();
       const serverPkgId = String(data?.packageId || packageId || "").trim();
       if (serverPkgId) {
         pruneReviseLocalKeysForReview(reviewId, serverPkgId);
-        if (!localBaseline) {
-          localBaseline = loadOriginalBaselineLocal(reviewId, serverPkgId);
-        }
       }
-      if (data?.baselineProducts && Array.isArray(data.baselineProducts) && hasMeaningfulProducts(data.baselineProducts)) {
-        const serverBaseline = createImmutableBaselineSnapshot({
-          reviewId,
-          packageId: serverPkgId,
-          projectId: data.projectId || reviewId,
-          projectName: data.projectName || "",
-          baselineProducts: data.baselineProducts,
-          baselineMarginPercent: data.baselineMarginPercent,
-          baselineInclusionsExclusions: data.baselineInclusionsExclusions,
-          baselineSentAt: data.baselineSentAt
-        });
-        if (serverPkgId) {
-          writeLocalJson(getReviseBaselineStorageKey(reviewId, serverPkgId), serverBaseline);
-        }
-        localBaseline = serverBaseline;
-      }
+
+      const rawBaseline = data?.baseline && typeof data.baseline === "object" ? data.baseline : null;
+      const baselineProducts = Array.isArray(data?.baselineProducts) && data.baselineProducts.length
+        ? data.baselineProducts
+        : (Array.isArray(rawBaseline?.products) ? rawBaseline.products : []);
+
+      const serverBaseline = hasMeaningfulProducts(baselineProducts)
+        ? createImmutableBaselineSnapshot({
+            reviewId,
+            packageId: serverPkgId,
+            projectId: data.projectId || rawBaseline?.projectId || reviewId,
+            projectName: data.projectName || rawBaseline?.projectName || "",
+            baselineProducts,
+            baselineMarginPercent: data.baselineMarginPercent ?? rawBaseline?.marginPercent,
+            baselineInclusionsExclusions: data.baselineInclusionsExclusions ?? rawBaseline?.inclusionsExclusions,
+            baselineSentAt: data.baselineSentAt ?? rawBaseline?.sentAt
+          })
+        : null;
 
       const serverEntries = (Array.isArray(data?.entries) ? data.entries : []).filter(e =>
         e && (!serverPkgId || !e.packageId || e.packageId === serverPkgId)
@@ -593,6 +591,7 @@ async function fetchRevisionHistory(reviewId, packageId = "") {
           ? localHistory
           : (serverPkgId ? loadRevisionHistoryLocal(reviewId, serverPkgId) : [])
       ).filter(e => e && (!serverPkgId || !e.packageId || e.packageId === serverPkgId));
+
       const mergedMap = new Map();
       [...serverEntries, ...filteredLocalHistory].forEach(entry => {
         if (entry && entry.revisionId) mergedMap.set(entry.revisionId, entry);
@@ -603,6 +602,7 @@ async function fetchRevisionHistory(reviewId, packageId = "") {
       if (serverPkgId) {
         writeLocalJson(getReviseHistoryStorageKey(reviewId, serverPkgId), merged);
       }
+
       const fallbackLocalDraft = localLastDraft || (serverPkgId ? loadLastSavedRevisionDraft(reviewId, serverPkgId) : null);
       const serverDraft = data?.lastDraft && (!serverPkgId || !data.lastDraft.packageId || data.lastDraft.packageId === serverPkgId)
         ? data.lastDraft
@@ -611,19 +611,23 @@ async function fetchRevisionHistory(reviewId, packageId = "") {
       if (serverDraft && serverPkgId) {
         writeLocalJson(getReviseDraftStorageKey(reviewId, serverPkgId), serverDraft);
       }
-      const originalEntry = buildOriginalSubmissionHistoryEntry(localBaseline, { reviewId, packageId: serverPkgId });
+
+      const originalEntry = buildOriginalSubmissionHistoryEntry(serverBaseline, { reviewId, packageId: serverPkgId });
       const entriesWithOriginal = originalEntry && !merged.some(e => e.isOriginalSubmission)
         ? [...merged, originalEntry]
         : merged;
-      return { entries: entriesWithOriginal, lastDraft, originalSubmission: localBaseline };
+
+      return {
+        entries: entriesWithOriginal,
+        lastDraft,
+        baseline: serverBaseline,
+        originalSubmission: serverBaseline,
+        latestRevisionId: String(data?.latestRevisionId || "").trim()
+      };
     }
   } catch {}
 
-  const originalEntry = buildOriginalSubmissionHistoryEntry(localBaseline, { reviewId, packageId });
-  const entriesWithOriginal = originalEntry && !localHistory.some(e => e.isOriginalSubmission)
-    ? [...localHistory, originalEntry]
-    : localHistory;
-  return { entries: entriesWithOriginal, lastDraft: localLastDraft, originalSubmission: localBaseline };
+  return { entries: localHistory, lastDraft: localLastDraft, baseline: null, originalSubmission: null };
 }
 
 async function postRevisionSubmission(session, baselineSession, revisedProducts, revisionNotes, inclusionsExclusions = null) {

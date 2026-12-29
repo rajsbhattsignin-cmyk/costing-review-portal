@@ -114,10 +114,6 @@ function dedupeReviseHistoryEntries(entries) {
 }
 
 function resolveImmutableBaselineSession(session, historyData = null) {
-  const pkgId = getRevisePkgToken(session);
-  const localBase = typeof loadOriginalBaselineLocal === "function"
-    ? loadOriginalBaselineLocal(session?.reviewId || "", pkgId)
-    : null;
   const entries = Array.isArray(historyData?.entries) ? historyData.entries : [];
   const historyOriginal = entries.find(
     e => e && isReviseOriginalEntry(e) && hasMeaningfulReviseProducts(e.products)
@@ -151,7 +147,6 @@ function resolveImmutableBaselineSession(session, historyData = null) {
         }
       : null;
 
-  const localMeaningful = localBase && hasMeaningfulReviseProducts(localBase.products) ? localBase : null;
   const origMeaningful =
     historyData?.originalSubmission && hasMeaningfulReviseProducts(historyData.originalSubmission.products)
       ? historyData.originalSubmission
@@ -161,7 +156,6 @@ function resolveImmutableBaselineSession(session, historyData = null) {
     serverBaseline ||
     historyOriginal ||
     origMeaningful ||
-    localMeaningful ||
     explicitBaseline ||
     session;
 

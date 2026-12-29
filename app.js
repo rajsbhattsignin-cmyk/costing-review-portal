@@ -435,19 +435,20 @@ async function ensureReviewHistoryLoaded(session) {
       ? isOriginalSubmissionEntry(e)
       : Boolean(e.isOriginalSubmission || Number(e.revisionNumber) === 0))
   );
-  const localBase = typeof loadOriginalBaselineLocal === "function"
-    ? loadOriginalBaselineLocal(session.reviewId, pkgId)
-    : null;
+
+  const serverBaseline =
+    historyData?.baseline && typeof historyData.baseline === "object"
+      ? historyData.baseline
+      : null;
 
   const candidateBaseline =
+    serverBaseline ||
     originalEntry ||
-    historyData?.baseline ||
     historyData?.originalSubmission ||
-    localBase ||
     null;
 
-  if (candidateBaseline && historyData?.baseline && originalEntry && historyData.baseline.marginPercent == null) {
-    reviewOriginalBaseline = { ...historyData.baseline, marginPercent: originalEntry.marginPercent };
+  if (candidateBaseline && serverBaseline && originalEntry && serverBaseline.marginPercent == null) {
+    reviewOriginalBaseline = { ...serverBaseline, marginPercent: originalEntry.marginPercent };
   } else {
     reviewOriginalBaseline = candidateBaseline;
   }
