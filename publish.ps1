@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 # Move to the folder where this script lives
 Set-Location -Path $PSScriptRoot
 
-# Stage all changes (index.html, review-data.js, etc.)
+# Stage all changes
 git add -A
 
 # Check if there are actually changes to commit

@@ -2,37 +2,44 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PROJECT ESTIMATE REVIEW</title>
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <div class="app-shell">
     <nav class="topbar" aria-label="Primary Navigation">
-      <div class="topbar-header-group" style="display:flex; align-items:center; gap:8px; min-width:0; flex:1; overflow:hidden;">
-        <button id="headerBreadcrumbBtn" type="button" class="nav-home-btn" style="min-width:0; flex:1; overflow:hidden; text-align:left; background:transparent; border:1px solid var(--border-subtle); border-radius:8px; padding:6px 10px; cursor:pointer;" onclick="handleHeaderBreadcrumbClick()" title="PROJECT ESTIMATE REVIEW">
-          <span id="headerTitle" class="brand" style="display:block; color:var(--text, #e6edf3); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">PROJECT ESTIMATE REVIEW</span>
-          <span id="modeSubtitle" class="sub" style="display:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></span>
+      <div class="topbar-header-group">
+        <button
+          id="headerBreadcrumbBtn"
+          type="button"
+          class="nav-home-btn topbar-home-btn"
+          data-action="header-breadcrumb"
+          title="PROJECT ESTIMATE REVIEW"
+        >
+          <span id="headerTitle" class="brand topbar-brand-text">PROJECT ESTIMATE REVIEW</span>
+          <span id="modeSubtitle" class="sub topbar-subtitle-text"></span>
         </button>
       </div>
-      <div style="display:flex; align-items:center; gap:6px; flex-shrink:0; flex-wrap:wrap; justify-content:flex-end;">
-        <span id="authUserBadge" class="badge badge-revised" style="display:none;"></span>
-        <button id="adminUsersBtn" type="button" class="btn btn-revise" style="display:none;" onclick="openAdminUsersModal()">Manage Users</button>
-        <button id="authActionBtn" type="button" class="btn btn-ghost" onclick="isAuthenticated() ? logoutAuthSession() : openLoginModal()">Sign In</button>
+      <div class="topbar-actions">
+        <span id="authUserBadge" class="badge badge-revised is-hidden"></span>
+        <button id="adminUsersBtn" type="button" class="btn btn-revise is-hidden" data-action="open-admin-users">Manage Users</button>
+        <button id="authActionBtn" type="button" class="btn btn-ghost" data-action="auth-action">Sign In</button>
       </div>
     </nav>
 
-    <div id="viewRoot"></div>
+    <main id="viewRoot"></main>
   </div>
 
+  <!-- Sign In Modal -->
   <div id="loginModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
     <div class="modal-card">
       <h2 id="loginModalTitle" class="modal-title">Sign In</h2>
       <div class="sub">Enter your username and 4-digit PIN to access your private review workspace.</div>
-      <div id="loginError" class="margin-disclaimer" style="display:none;"></div>
-      <form onsubmit="submitLoginForm(event)" style="margin-top:10px; display:flex; flex-direction:column; gap:8px;">
+      <div id="loginError" class="margin-disclaimer is-hidden"></div>
+      <form id="loginForm" class="stack-form">
         <div class="revise-field">
           <label for="loginUsername">Username</label>
           <input id="loginUsername" class="revise-input" type="text" autocomplete="username" required placeholder="e.g. alex_rev" />
@@ -48,15 +55,16 @@
     </div>
   </div>
 
+  <!-- Admin Manage Users Modal -->
   <div id="adminUsersModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="adminUsersModalTitle">
-    <div class="modal-card" style="max-width:620px;">
+    <div class="modal-card modal-card--wide">
       <div class="overview-header-row">
-        <h2 id="adminUsersModalTitle" class="modal-title" style="margin:0;">Manage Users</h2>
-        <button type="button" class="btn btn-ghost" onclick="closeAdminUsersModal()">✕</button>
+        <h2 id="adminUsersModalTitle" class="modal-title modal-title--flush">Manage Users</h2>
+        <button type="button" class="btn btn-ghost" data-action="close-admin-users" aria-label="Close">&#10005;</button>
       </div>
-      <div class="sub" style="margin-top:4px;">Create reviewers or estimators, enable/disable accounts, and reset 4-digit PINs.</div>
+      <div class="sub mt-xs">Create reviewers or estimators, enable/disable accounts, and reset 4-digit PINs.</div>
 
-      <form onsubmit="createAdminUser(event)" class="revise-field-grid" style="margin-top:10px;">
+      <form id="createUserForm" class="revise-field-grid mt-sm">
         <div class="revise-field">
           <label for="newUserUsername">Username</label>
           <input id="newUserUsername" class="revise-input" type="text" required placeholder="reviewer2" />
@@ -77,53 +85,53 @@
           <label for="newUserPin">4-Digit PIN</label>
           <input id="newUserPin" class="revise-input" type="text" inputmode="numeric" pattern="\d{4}" maxlength="4" required placeholder="4321" />
         </div>
-        <div class="revise-field" style="grid-column: span 2; display:flex; align-items:flex-end; justify-content:flex-end;">
+        <div class="revise-field admin-form-submit">
           <button type="submit" class="btn btn-approve">+ Add User</button>
         </div>
       </form>
 
-      <div id="adminUsersList" style="margin-top:10px; max-height:280px; overflow-y:auto;"></div>
+      <div id="adminUsersList" class="admin-users-list"></div>
     </div>
   </div>
 
+  <!-- Approval Confirmation Modal -->
   <div id="approveModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="approveModalTitle">
     <div class="modal-card">
       <h2 id="approveModalTitle" class="modal-title">Confirm Approval</h2>
       <div class="sub">Optional approval notes will be sent with the approval signal to your app.</div>
-      <div id="approveMarginNote" class="margin-disclaimer"></div>
+      <div id="approveMarginNote" class="margin-disclaimer is-hidden"></div>
       <div class="modal-toolbar">
         <span id="stt-approve" class="stt-status">Approval notes (optional)</span>
-        <button type="button" class="btn btn-mic" onclick="toggleVoice('approveNotesInput', 'stt-approve', this)">🎙️ Voice</button>
+        <button
+          type="button"
+          class="btn btn-mic"
+          data-action="toggle-voice"
+          data-textarea-id="approveNotesInput"
+          data-status-id="stt-approve"
+        >&#127897;&#65039; Voice</button>
       </div>
       <textarea id="approveNotesInput" placeholder="Add approval notes or conditions..."></textarea>
       <div class="modal-actions">
-        <button type="button" class="btn btn-ghost" onclick="closeApproveModal()">Cancel</button>
-        <button type="button" class="btn btn-approve" onclick="confirmApproveSubmission()">✓ Confirm Approve</button>
+        <button type="button" class="btn btn-ghost" data-action="close-approve-modal">Cancel</button>
+        <button type="button" class="btn btn-approve" data-action="confirm-approve">&#10003; Confirm Approve</button>
       </div>
     </div>
   </div>
 
-  <div id="reviewFooter" class="footer-bar" style="display:none;">
-    <div class="footer-inner" style="display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%;">
-      <button type="button" class="btn btn-revise" onclick="openReviseView()">Suggest Edits/ Revise Costing</button>
-      <div style="display:flex; align-items:center; gap:8px; margin-left:auto;">
-        <button type="button" class="btn btn-reject" onclick="submitReview('rejected')">✕ Reject</button>
-        <button type="button" class="btn btn-approve" onclick="openApproveModal()">✓ Approve</button>
+  <!-- Review Footer Bar -->
+  <div id="reviewFooter" class="footer-bar is-hidden">
+    <div class="footer-inner footer-inner--split">
+      <button type="button" class="btn btn-revise" data-action="open-revise">Suggest Edits / Revise Costing</button>
+      <div class="footer-group-end">
+        <button type="button" class="btn btn-reject" data-action="reject-review">&#10005; Reject</button>
+        <button type="button" class="btn btn-approve" data-action="open-approve-modal">&#10003; Approve</button>
       </div>
     </div>
   </div>
 
-  <script src="./auth.js" defer></script>
-  <script src="package-context.js"></script>
-  <script src="./review-api.js" defer></script>
-  <script src="./revision-cycle-store.js" defer></script>
-  <script src="./preview-route.js" defer></script>
-  <script src="./preview-view.js" defer></script>
-  <script src="./revision-history.js" defer></script>
-  <script src="./review-views.js" defer></script>
-  <script src="./revise-api.js" defer></script>
-  <script src="./revise-view.js" defer></script>
-  <script src="./preview-router-bridge.js" defer></script>
-  <script src="./app.js" defer></script>
+  <!-- Dynamic modal mount point (Confirm Revision / Leave Revise) -->
+  <div id="dynamicModalRoot"></div>
+
+  <script type="module" src="./app.js"></script>
 </body>
 </html>

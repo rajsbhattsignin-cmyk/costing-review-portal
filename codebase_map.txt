@@ -1,0 +1,357 @@
+================================================================================
+CODEBASE ARCHITECTURE MAP | Files: 15 | Total Lines: 6513
+================================================================================
+
+--- FILE INVENTORY ---
+  - index.html (137 lines)
+  - styles.css (1404 lines)
+  - publish.ps1 (28 lines)
+  - utils.js (347 lines)
+  - domain-math.js (614 lines)
+  - storage.js (190 lines)
+  - store.js (284 lines)
+  - api.js (652 lines)
+  - auth.js (244 lines)
+  - components.js (303 lines)
+  - queue-view.js (115 lines)
+  - review-view.js (436 lines)
+  - preview-view.js (304 lines)
+  - revise-view.js (968 lines)
+  - app.js (487 lines)
+
+--- MODULE DEPENDENCIES, EXPORTS, FUNCTIONS & DOM HOOKS ---
+
+FILE: index.html (137 lines)
+  <link rel="stylesheet" href="./styles.css" />
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  id="headerBreadcrumbBtn"
+  data-action="header-breadcrumb"
+  <span id="headerTitle" class="brand topbar-brand-text">PROJECT ESTIMATE REVIEW</span>
+  <span id="modeSubtitle" class="sub topbar-subtitle-text"></span>
+  <span id="authUserBadge" class="badge badge-revised is-hidden"></span>
+  <button id="adminUsersBtn" type="button" class="btn btn-revise is-hidden" data-action="open-admin-users">Manage Users</button>
+  <button id="authActionBtn" type="button" class="btn btn-ghost" data-action="auth-action">Sign In</button>
+  <main id="viewRoot"></main>
+  <div id="loginModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
+  <h2 id="loginModalTitle" class="modal-title">Sign In</h2>
+  <div id="loginError" class="margin-disclaimer is-hidden"></div>
+  <form id="loginForm" class="stack-form">
+  <input id="loginUsername" class="revise-input" type="text" autocomplete="username" required placeholder="e.g. alex_rev" />
+  <input id="loginPin" class="revise-input" type="password" inputmode="numeric" pattern="\d{4}" maxlength="4" autocomplete="current-password" required placeholder="1234" />
+  <button id="loginSubmitBtn" type="submit" class="btn btn-approve">Sign In</button>
+  <div id="adminUsersModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="adminUsersModalTitle">
+  <h2 id="adminUsersModalTitle" class="modal-title modal-title--flush">Manage Users</h2>
+  <button type="button" class="btn btn-ghost" data-action="close-admin-users" aria-label="Close">&#10005;</button>
+  <form id="createUserForm" class="revise-field-grid mt-sm">
+  <input id="newUserUsername" class="revise-input" type="text" required placeholder="reviewer2" />
+  <input id="newUserDisplayName" class="revise-input" type="text" placeholder="Reviewer Two" />
+  <select id="newUserRole" class="revise-input">
+  <input id="newUserPin" class="revise-input" type="text" inputmode="numeric" pattern="\d{4}" maxlength="4" required placeholder="4321" />
+  <div id="adminUsersList" class="admin-users-list"></div>
+  <div id="approveModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="approveModalTitle">
+  <h2 id="approveModalTitle" class="modal-title">Confirm Approval</h2>
+  <div id="approveMarginNote" class="margin-disclaimer is-hidden"></div>
+  <span id="stt-approve" class="stt-status">Approval notes (optional)</span>
+  data-action="toggle-voice"
+  data-textarea-id="approveNotesInput"
+  data-status-id="stt-approve"
+  <textarea id="approveNotesInput" placeholder="Add approval notes or conditions..."></textarea>
+  <button type="button" class="btn btn-ghost" data-action="close-approve-modal">Cancel</button>
+  <button type="button" class="btn btn-approve" data-action="confirm-approve">&#10003; Confirm Approve</button>
+  <div id="reviewFooter" class="footer-bar is-hidden">
+  <button type="button" class="btn btn-revise" data-action="open-revise">Suggest Edits / Revise Costing</button>
+  <button type="button" class="btn btn-reject" data-action="reject-review">&#10005; Reject</button>
+  <button type="button" class="btn btn-approve" data-action="open-approve-modal">&#10003; Approve</button>
+  <div id="dynamicModalRoot"></div>
+  <script type="module" src="./app.js"></script>
+
+FILE: styles.css (1404 lines)
+
+FILE: publish.ps1 (28 lines)
+  param(
+  git add -A
+  git commit -m $Message
+  git push origin main
+
+FILE: utils.js (347 lines)
+  export const HISTORY_DEDUPE_WINDOW_MS = 10000;
+  export function escapeHtml(s) {
+  export function round2(n) {
+  export function round4(n) {
+  export function fmtMoney(val) {
+  export function generateId(prefix = "id") {
+  export function deepClone(value) {
+  export function deepFreeze(obj, seen = new WeakSet()) {
+  export function parseGcList(rawGc) {
+  export function formatTimestamp(iso) {
+  export function formatReceivedTimestamp(item) {
+  export function formatOrderQtyDisplay(product) {
+  export function canonicalKind(kind) {
+  export function getPackageToken(session) {
+  export function isOriginalEntry(entry) {
+  export function isApprovedEntry(entry) {
+  export function isSessionApproved(session) {
+  export function hasMeaningfulProducts(products) {
+  export function normalizeIncExcState(rawState) {
+  export function normalizeIncExcItems(rawList) {
+  export function splitIncExcNotesFromText(rawNotes) {
+  export function formatCombinedRevisionNotes(baseNotes, incExcNote) {
+  function buildHistoryContentKey(entry) {
+  export function dedupeHistoryEntries(entries) {
+  export function filterEntriesForPackage(entries, packageId = "") {
+  export function buildRevisionNumberMap(submittedEntries) {
+  export function formatRevisionDisplayLabel(entry, revNumber = null) {
+  export function resolveLatestSubmittedEntry(entries, preferredRevisionId = "") {
+  const submitted = (Array.isArray(entries) ? entries : []).filter(e => e && !isOriginalEntry(e));
+
+FILE: domain-math.js (614 lines)
+  import {
+  export const PRICING_MODE = "markup";
+  export function clampMarginPct(val) {
+  export function computeOrderQty(takeoffQty, moqBoxMultiple) {
+  export function computeAddOnCost(addOn, parentCost) {
+  export function lineSales(cost, pctFraction, isTariff) {
+  export function lineProfit(cost, pctFraction, isTariff) {
+  export function computeTotals(session, marginPct) {
+  const productSummaries = (session?.products || []).map(p => {
+  const addOnLines = (p.addOns || []).map(a => {
+  export function recalcProductMetrics(product) {
+  export function cloneSession(session) {
+  const addOns = (Array.isArray(p.addOns) ? p.addOns : []).map((a, aIdx) => {
+  export function createImmutableBaselineSnapshot(session, fallbackSession = null) {
+  export function reconcileBaselineWithOriginalEntry(baseline, originalEntry) {
+  export function resolveImmutableBaselineSession(session, historyData = null) {
+  export function buildOriginalSubmissionHistoryEntry(baseline, session) {
+  function getDiffProductKey(product, fallbackIdx = 0) {
+  function getDiffAddOnKey(addOn, fallbackIdx = 0) {
+  function approxEqual(a, b, eps = 1e-4) {
+  export function buildRevisionDiffSummary(baseline, revisedProducts, notes = "", options = {}) {
+  export function normalizeIncExcSignature(items) {
+  export function normalizeProductsSignature(products) {
+  const addOnsSig = (Array.isArray(p?.addOns) ? p.addOns : []).map((a, aIdx) => [
+  export function hasSaveableRevisionChanges({
+  export function enrichProductsWithTotals(session, products, marginPct) {
+
+FILE: storage.js (190 lines)
+  import { getPackageToken, hasMeaningfulProducts } from "./utils.js";
+  import { createImmutableBaselineSnapshot } from "./domain-math.js";
+  export const AUTH_TOKEN_KEY = "costing_review_auth_token";
+  export const AUTH_USER_KEY = "costing_review_auth_user";
+  export function getAuthToken() {
+  export function getAuthUser() {
+  export function saveAuthSession(token, user) {
+  export function clearAuthSessionStorage() {
+  export function getUserScope() {
+  export function readLocalJson(key, fallback = null) {
+  export function writeLocalJson(key, value) {
+  function draftKey(reviewId, packageId = "") {
+  function historyKey(reviewId, packageId = "") {
+  function baselineKey(reviewId, packageId = "") {
+  export function contextStorageKey(reviewId, packageId = "") {
+  export function readContextStorage(reviewId, packageId = "") {
+  export function writeContextStorage(ctx) {
+  export function pruneLocalKeysForReview(reviewId, keepPackageId = "") {
+  export function loadOriginalBaselineLocal(reviewId, packageId = "") {
+  export function saveOriginalBaselineLocal(reviewId, packageId, baseline) {
+  export function ensureOriginalBaselineLocal(session, fallbackSession = null) {
+  export function loadLastSavedRevisionDraft(reviewId, packageId = "") {
+  export function saveLastSavedRevisionDraftLocal(reviewId, packageId, record) {
+  export function clearLastSavedRevisionDraftLocal(reviewId, packageId = "") {
+  export function loadRevisionHistoryLocal(reviewId, packageId = "") {
+  export function writeRevisionHistoryLocal(reviewId, packageId, entries) {
+  export function appendRevisionHistoryLocal(reviewId, entry, packageId = "") {
+
+FILE: store.js (284 lines)
+  import {
+  import { readContextStorage, writeContextStorage, getUserScope } from "./storage.js";
+  export const store = {
+  function makeCtxKey(reviewId, packageId = "") {
+  function defaultContext(reviewId, packageId = "") {
+  export function getPackageContext(reviewId, packageId = "") {
+  function saveContext(ctx) {
+  export function deriveActiveSnapshot(entries, session = null, preferredRevisionId = "") {
+  const submitted = (Array.isArray(entries) ? entries : []).filter(e => e && !isOriginalEntry(e));
+  export function syncActiveSnapshot(reviewId, packageId, entries, session = null, preferredRevisionId = "") {
+  export function setWorkingSnapshot(reviewId, packageId, kind, id = "") {
+  export function clearWorkingSnapshotToActive(reviewId, packageId = "") {
+  export function invalidateHistoryCache() {
+  export function resetWorkspaceState() {
+  export function resetReviseState() {
+  export function clearAllUserState() {
+  export function setReviseEntryHandoff(reviewId, kind = "baseline", revisionId = "") {
+  export function consumeReviseEntryHandoff(reviewId = "") {
+  export function beginRouteRequest() {
+  export function isCurrentRouteSeq(seq) {
+  export function deriveHistoryBadges({ latestSubmittedId, hasSubmitted, previewKind, previewRevisionId }, row) {
+
+FILE: api.js (652 lines)
+  import {
+  import {
+  import {
+  export const RELAY_BASE_URL = "https://dry-boat-07dc.rajsbhattsignin.workers.dev".replace(/\/+$/, "");
+  export function setAuthFailureHandler(fn) {
+  export function authHeaders(extraHeaders = {}) {
+  async function apiFetch(path, { method = "GET", body = null, headers = {}, signal = null, skipAuth = false } = {}) {
+  export async function loginRequest(username, pin) {
+  export async function logoutRequest() {
+  export async function fetchAdminUsers() {
+  export async function createAdminUserRequest(payload) {
+  export async function updateAdminUserRequest(payload) {
+  export function normalizeSession(raw) {
+  const supplyUnitCostRate = (rawSupplyRate !== null && rawSupplyRate !== undefined && rawSupplyRate !== "")
+  const rate = (rawRate !== null && rawRate !== undefined && rawRate !== "")
+  export async function fetchQueue(signal = null) {
+  export async function fetchReview(id, packageId = "", signal = null) {
+  export async function deleteReview(reviewId, ownerEstimatorId = "", assignedReviewerId = "") {
+  export async function postReviewSubmission(session) {
+  const productComments = (session.products || [])
+  function buildLocalFallbackHistory(localHistory, localBaseline, localLastDraft, reviewId, packageId) {
+  export async function fetchRevisionHistory(reviewId, packageId = "", signal = null) {
+  const serverEntries = (Array.isArray(data?.entries) ? data.entries : []).filter(matchesPkg);
+  const cachedLocal = (packageId ? localHistory : (serverPkgId ? loadRevisionHistoryLocal(reviewId, serverPkgId) : []))
+  export async function saveLastRevisionDraft(session, baselineSession, draftSession, notes, draftMeta = {}) {
+  export async function clearLastRevisionDraft(session) {
+  export async function postRevisionSubmission(
+
+FILE: auth.js (244 lines)
+  import { escapeHtml } from "./utils.js";
+  import {
+  import {
+  import { clearAllUserState } from "./store.js";
+  export function configureAuthCallbacks({ showToast, onRender }) {
+  export function isAuthenticated() {
+  export function isAdminUser() {
+  export function openLoginModal(message = "") {
+  export function closeLoginModal() {
+  export function syncAuthUi() {
+  export async function submitLoginForm(event) {
+  export async function logoutAuthSession() {
+  export function handleAuthFailure(status) {
+  export async function openAdminUsersModal() {
+  export function closeAdminUsersModal() {
+  export async function refreshAdminUsersList() {
+  export async function createAdminUser(event) {
+  document.getElementById("newUserUsername").value = "";
+  document.getElementById("newUserDisplayName").value = "";
+  document.getElementById("newUserPin").value = "";
+  export async function toggleAdminUserActive(username, nextActive) {
+  export async function resetAdminUserPin(username) {
+
+FILE: components.js (303 lines)
+  import {
+  import { deriveHistoryBadges } from "./store.js";
+  export function statusBadge(status) {
+  export function renderGcChipsHtml(rawGc) {
+  export function renderIncExcSection(rawItems, { editable = false, notesOpen = false, notesText = "" } = {}) {
+  const notesBoxHtml = (editable && notesOpen)
+  export function renderProjectOverviewCard(session, opts = {}) {
+  export function renderMarginTotalsCard(calc, productCount, { editable = false, subtitle = "", title = "Project Margin %" } = {}) {
+  export function renderHistoryIconSvg() {
+  export function renderSaveIconSvg() {
+  export function renderCloseIconSvg() {
+  function renderBadgePills(badges) {
+  function buildRowActions({ kind, targetId = "", isViewingHere, isEditingHere, mode, extraHtml = "" }) {
+  export function renderRevisionHistoryCard({
+  const approvedPill = (isApproved && !isLatest) ? `<span class="badge badge-approved">Approved</span>` : "";
+
+FILE: queue-view.js (115 lines)
+  import { escapeHtml, formatReceivedTimestamp } from "./utils.js";
+  import { getAuthUser } from "./storage.js";
+  import { fetchQueue, deleteReview } from "./api.js";
+  import {
+  import { statusBadge } from "./components.js";
+  export function buildQueueHtml(pending, done, visible, tab) {
+  export async function renderQueue({ syncHeader, closeApproveModal }) {
+  export async function handleDeleteQueueReview(reviewId, ownerId, reviewerId, { showToast, reloadQueue }) {
+
+FILE: review-view.js (436 lines)
+  import {
+  import { computeTotals, cloneSession } from "./domain-math.js";
+  import {
+  import {
+  import {
+  export function stopVoice() {
+  export function toggleVoice(textareaId, statusId, btnEl) {
+  function buildDisplaySessionFromLatestRevision(baseSession, latestEntry) {
+  function syncReviewFooterState(session) {
+  async function ensureReviewHistoryLoaded(session, signal = null) {
+  export function buildReviewHtml(session, calc, expandedIds, historyCardHtml) {
+  const addOnRowsHtml = (p.addOns || []).map(a => {
+  export async function renderReview(reviewId, { reloadFromServer = true, syncHeader }) {
+  export function openApproveModal(syncHeader) {
+  export function closeApproveModal(syncHeader) {
+  export async function submitReviewDecision(newStatus, { showToast, syncHeader, approvalNotes = undefined } = {}) {
+  export async function discardSavedDraftFromReview({ showToast, syncHeader }) {
+
+FILE: preview-view.js (304 lines)
+  import {
+  import { computeTotals, cloneSession } from "./domain-math.js";
+  import { fetchReview, fetchRevisionHistory } from "./api.js";
+  import {
+  import { renderProjectOverviewCard, renderMarginTotalsCard } from "./components.js";
+  export function buildPreviewHash(reviewId, kind = "baseline", revisionId = "") {
+  export function parsePreviewHash(hashStr = location.hash) {
+  function buildSnapshotFromHistory(session, historyData, kind, revisionId) {
+  export function paintPreviewView() {
+  const addOnRows = (p.addOns || []).map(a => {
+  export async function renderPreview(reviewId, options = {}, { syncHeader }) {
+  const baseSession = (store.workspace.session?.reviewId === id)
+
+FILE: revise-view.js (968 lines)
+  import {
+  import {
+  import {
+  import {
+  import {
+  import { stopVoice } from "./review-view.js";
+  function getDraftStalenessWarning(lastDraft, entries = []) {
+  const submitted = (Array.isArray(entries) ? entries : []).filter(e => e && !isOriginalEntry(e));
+  function findApprovedSnapshotEntry(session, entries, lastDraft) {
+  export function recomputeReviseDerived() {
+  export function updateReviseSummaryDom() {
+  const setTxt = (id, val) => {
+  function renderEditSlot(key, displayHtml, value, inputType = "number", step = "0.01") {
+  data-action="start-revise-editor"
+  function renderDiffStripHtml(diff, includeRemovals = true) {
+  export function paintReviseView({ focusEditor = false, syncHeader = null } = {}) {
+  const draftNoticeHtml = (lastDraft && !store.revise.draftNoticeDismissed) ? `
+  const addOnRows = (p.addOns || []).map((a, aIdx) => {
+  export async function renderRevise(reviewId, { syncHeader }) {
+  export function selectReviseTarget(kind, revisionId = "", syncHeader = null) {
+  export function commitReviseEditor(key, rawValue, syncHeader) {
+  export function stepReviseMargin(delta) {
+  export function updateReviseMarginFromInput(value) {
+  export function addReviseProduct(syncHeader) {
+  const n = (draft.products || []).length + 1;
+  export function removeReviseProduct(pIdx, syncHeader) {
+  export function addReviseAddOn(pIdx, syncHeader) {
+  export function removeReviseAddOn(pIdx, aIdx, syncHeader) {
+  export function cycleIncExcState(idx, syncHeader) {
+  export async function saveReviseDraftAction({ showToast, syncHeader }) {
+  export async function discardSavedDraftInRevise({ showToast, syncHeader }) {
+  export function closeDynamicModals(syncHeader = null) {
+  export function openConfirmRevisionModal(syncHeader) {
+  export async function confirmAndSubmitRevision({ showToast, syncHeader }) {
+  export function openCancelReviseModal(syncHeader) {
+  export async function discardReviseAndReturn({ showToast, syncHeader }) {
+  export async function saveReviseAndReturn({ showToast, syncHeader }) {
+
+FILE: app.js (487 lines)
+  import { escapeHtml, parseGcList, canonicalKind, getPackageToken } from "./utils.js";
+  import { setAuthFailureHandler } from "./api.js";
+  import {
+  import {
+  import { renderQueue, handleDeleteQueueReview } from "./queue-view.js";
+  import {
+  import {
+  import {
+  function showToast(msg, isError = false) {
+  function hasOpenModal() {
+  function formatSubtitle(session) {
+  function syncHeaderBreadcrumb(mode = "queue", session = null) {
+  function handleBreadcrumbClick() {
+  async function renderRoute() {
+  const hash = (location.hash || "#/queue").replace(/^#/, "");
+  function toggleExpandedInSet(set, id) {
+  function toggleAllInSet(set, products) {
+  function handleRouteChange() {
